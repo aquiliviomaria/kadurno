@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+set -euo pipefail
+project_dir="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$project_dir"
+action="${1:-help}"
+if [[ $# -gt 0 ]]; then shift; fi
+bundle="$project_dir/build/linux/x64/debug/bundle/kadurno"
+
+# Opening an existing build needs neither Flutter nor a package resolver.
+if [[ "$action" == open || "$action" == open-mobile ]]; then
+  if [[ "$action" == open-mobile ]]; then export KADURNO_MOBILE=1; fi
+  if [[ ! -x "$bundle" ]]; then
+    echo 'Compile primeiro: ./scripts/kadurno build-linux' >&2
+    exit 2
+  fi
+  exec "$bundle" "$@"
+fi
+if [[ "$action" == help || "$action" == --help || "$action" == -h ]]; then
+  cat <<'HELP'
+Kadurno — comandos locais
+  ./scripts/kadurno mobile                 Compilar offline e abrir em tamanho de telemóvel
+  ./scripts/kadurno open-mobile            Abrir em tamanho de telemóvel, sem recompilar
+  ./scripts/kadurno run -d linux           Compilar offline e abrir no Linux
+  ./scripts/kadurno open                   Abrir a última compilação, sem recompilar
+  ./scripts/kadurno build-linux            Compilar offline no Linux
+  ./scripts/kadurno test                   Análise estática e testes offline
+  ./scripts/kadurno generate               Regenerar modelos Drift offline
+  ./scripts/kadurno devices                Listar dispositivos
+  ./scripts/kadurno run -d ID               Executar com Flutter num Android preparado
+  ./scripts/kadurno apk                    Gerar APK num ambiente Android preparado
+  ./scripts/kadurno doctor                 Verificar ambiente Flutter
+HELP
+  exit 0
+fi
+if [[ -n "${FLUTTER_SDK:-}" ]]; then
+  flutter_bin="$FLUTTER_SDK/bin/flutter"
+elif command -v flutter >/dev/null 2>&1; then
+  flutter_bin="$(command -v flutter)"
+elif [[ -x "$HOME/flutter/bin/flutter" ]]; then
+  flutter_bin="$HOME/flutter/bin/flutter"
+else
+  echo 'Flutter não encontrado. Defina FLUTTER_SDK com o caminho do SDK local.' >&2
+  exit 1
+fi
+export PATH="$(dirname "$flutter_bin"):$PATH"
+export FLUTTER_SUPPRESS_ANALYTICS=true
+export DART_SUPPRESS_ANALYTICS=true
+flutter=("$flutter_bin" --no-version-check --suppress-analytics)
+
+# Keep loopback for the Flutter test runner and local transfer tests, but give
+# build tools no external network interface. This does not isolate the app:
+# it is launched afterwards in the user's normal session (LAN sharing works).
+offline() {
+  if ! command -v unshare >/dev/null || ! command -v ip >/dev/null; then
+    echo 'O modo offline Linux precisa das ferramentas locais unshare e ip.' >&2
+    exit 2
+  fi
+  unshare --user --map-current-user --net --keep-caps -- bash -c '
+    set -e
+    ip link set lo up
+    exec "$@"
+  ' kadurno-offline "$@"
+}
+resolve_offline() {
+  echo 'A preparar dependências da cache local (sem Internet)…'
+  # Pub prints "Downloading packages..." even with --offline while reading
+  # its disk cache. Translate that generic line without hiding errors.
+  offline "${flutter[@]}" pub get --offline --enforce-lockfile |
+    sed 's/^Downloading packages\.\.\.$/A carregar pacotes da cache local…/'
+}
+build_linux() {
+  if ! command -v clang++ >/dev/null || ! command -v cmake >/dev/null ||
+     ! command -v ninja >/dev/null || ! command -v pkg-config >/dev/null ||
+     ! pkg-config --exists gtk+-3.0 libsecret-1; then
+    echo 'Faltam ferramentas locais de compilação: clang, cmake, ninja, GTK3 ou libsecret.' >&2
+    echo 'Consulte RUNNING.md. Nenhum download será iniciado.' >&2
+    exit 2
+  fi
+  resolve_offline
+  offline "${flutter[@]}" build linux --debug --no-pub "$@"
+}
+case "$action" in
+  mobile)
+    build_linux "$@"
+    export KADURNO_MOBILE=1
+    exec "$bundle"
+    ;;
+  test)
+    resolve_offline
+    offline "${flutter[@]}" analyze --no-pub
+    offline "${flutter[@]}" test --no-pub "$@"
+    ;;
+  run)
+    if [[ $# == 0 || "$*" == '-d linux' || "$*" == '--device-id linux' || "$*" == '--device-id=linux' ]]; then
+      build_linux
+      exec "$bundle"
+    elif [[ "$*" == *linux* ]]; then
+      echo 'Use ./scripts/kadurno run -d linux; opções de compilação: ./scripts/kadurno build-linux OPÇÕES' >&2
+      exit 2
+    else
+      resolve_offline
+      "${flutter[@]}" run --no-pub "$@"
+    fi
+    ;;
+  build-linux)
+    build_linux "$@"
+    ;;
+  apk)
+    resolve_offline
+    "${flutter[@]}" build apk --debug --no-pub "$@"
+    ;;
+  generate)
+    resolve_offline
+    offline dart run build_runner build "$@"
+    ;;
+  doctor|devices|emulators)
+    "${flutter[@]}" "$action" "$@"
+    ;;
+  *)
+    echo "Comando desconhecido: $action. Consulte ./scripts/kadurno help" >&2
+    exit 2
+    ;;
+esac

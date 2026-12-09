@@ -1,0 +1,27 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Kadurno — telemóvel no Linux",
+      "type": "dart",
+      "request": "launch",
+      "program": "lib/main.dart",
+      "deviceId": "linux",
+      "env": {
+        "KADURNO_MOBILE": "1"
+      },
+      "toolArgs": [
+        "--no-pub"
+      ]
+    },
+    {
+      "name": "Kadurno — Android seleccionado",
+      "type": "dart",
+      "request": "launch",
+      "program": "lib/main.dart",
+      "toolArgs": [
+        "--no-pub"
+      ]
+    }
+  ]
+}

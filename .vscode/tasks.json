@@ -1,0 +1,41 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Kadurno: telemóvel (offline)",
+      "type": "process",
+      "command": "${workspaceFolder}/scripts/kadurno",
+      "args": [
+        "mobile"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Kadurno: abrir telemóvel (sem recompilar)",
+      "type": "process",
+      "command": "${workspaceFolder}/scripts/kadurno",
+      "args": [
+        "open-mobile"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    },
+    {
+      "label": "Kadurno: testar offline",
+      "type": "process",
+      "command": "${workspaceFolder}/scripts/kadurno",
+      "args": [
+        "test"
+      ],
+      "options": {
+        "cwd": "${workspaceFolder}"
+      },
+      "problemMatcher": []
+    }
+  ]
+}

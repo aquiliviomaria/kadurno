@@ -1,0 +1,1931 @@
+# KADURNO — MASTER PROMPT PARA CODEX
+## Sistema integrado de gestão comercial, financeira e avícola — Flutter | Offline-first | P2P
+
+## Identidade do projecto
+
+Nome provisório do produto: Kadurno.
+
+Gestão simples. Negócios organizados.
+
+Gestão comercial · Finanças · Avicultura
+
+Offline-first · Flutter · P2P
+
+Utilizar esta nomenclatura em toda a aplicação, documentação e materiais do projecto:
+
+- Nome do produto: Kadurno.
+- Aplicação principal: Kadurno.
+- Módulo comercial: Kadurno Business.
+- Módulo avícola: Kadurno Poultry.
+- Módulo financeiro: Kadurno Finance.
+
+Kadurno é a identidade do projecto daqui em diante.
+
+Antes de publicar, verificar a disponibilidade do nome e da marca, do domínio e dos identificadores nas lojas de aplicações. Esta verificação está pendente; a adopção provisória do nome não confirma a sua disponibilidade.
+
+
+---
+
+# 1. MISSÃO
+
+Quero que desenvolvas uma aplicação chamada provisoriamente **Kadurno**, um sistema inteligente de gestão para pequenos negócios, especialmente:
+
+- Mercearias.
+- Bancas e estabelecimentos comerciais.
+- Pequenas lojas de produtos alimentares.
+- Pequenos comerciantes.
+- Criadores de frangos.
+- Pequenos negócios familiares.
+
+O primeiro cenário real de utilização é um negócio familiar que comercializa produtos alimentares e também cria e vende frangos.
+
+Actualmente, a gestão é feita manualmente. Não existe controlo financeiro rigoroso, o registo de compras e vendas é limitado, os custos são pouco acompanhados e não existe um histórico organizado das actividades.
+
+O Kadurno deve resolver estes problemas através de uma aplicação móvel simples, intuitiva, responsiva, segura e que funcione mesmo sem ligação à Internet.
+
+Não quero apenas um CRUD de produtos ou um dashboard bonito.
+
+Quero um sistema de gestão empresarial integrado, com regras de negócio reais, operações financeiras consistentes, histórico, auditoria, controlo de stock, relatórios e sincronização entre dispositivos.
+
+O sistema deve ser suficientemente simples para ser utilizado por uma pessoa sem conhecimentos de informática, mas tecnicamente robusto para evoluir e ser comercializado futuramente para outros negócios.
+
+# 2. REGRAS OBRIGATÓRIAS DE EXECUÇÃO
+
+Estas instruções são obrigatórias durante todo o desenvolvimento.
+
+1. Primeiro analisa o repositório e o ambiente existente.
+2. Não destruas funcionalidades existentes sem necessidade.
+3. Se o repositório estiver vazio, cria a estrutura inicial.
+4. Antes de implementar, define a arquitectura e o modelo de dados.
+5. Implementa funcionalidades reais, não apenas interfaces.
+6. Todos os botões e acções apresentados na interface devem funcionar.
+7. Não utilizar dados fictícios como substituto de persistência real.
+8. Não deixar funcionalidades importantes com TODO sem documentar a razão.
+9. Não concentrar toda a lógica nos widgets Flutter.
+10. Não duplicar cálculos financeiros em diferentes módulos.
+11. Implementar testes para as regras críticas.
+12. Garantir que as operações essenciais funcionam sem Internet.
+13. Não perder dados quando a aplicação é encerrada ou reiniciada.
+14. Criar migrações de base de dados.
+15. Documentar as decisões técnicas.
+16. Executar testes e análise estática frequentemente.
+17. Não afirmar que uma funcionalidade está concluída sem a testar.
+18. Não desenvolver funcionalidades avançadas à custa da integridade dos dados.
+19. Não remover operações financeiras do histórico.
+20. Se uma tecnologia não for adequada ou não funcionar na plataforma pretendida, investigar uma alternativa e justificar a decisão.
+
+Trabalha por fases, mas não pares apenas na apresentação do plano. Depois de apresentar brevemente a arquitectura, começa efectivamente a implementação.
+
+Se o contexto da sessão terminar, deixa um ficheiro `IMPLEMENTATION_STATUS.md` actualizado, com o estado exacto do trabalho, decisões tomadas, testes executados e próximas tarefas.
+
+# 3. STACK TECNOLÓGICA
+
+## Aplicação principal — Kadurno
+
+- Flutter.
+- Dart.
+- Android como plataforma prioritária.
+- Suporte a smartphones e tablets.
+- Arquitectura modular.
+- Clean Architecture ou abordagem equivalente.
+
+## Bibliotecas e tecnologias a avaliar
+
+- Riverpod: gestão de estado.
+- GoRouter: navegação.
+- Drift + SQLite: persistência local.
+- Flutter Secure Storage: armazenamento de credenciais e segredos.
+- Camera: fotografias.
+- Mobile Scanner ou alternativa mantida: códigos de barras e QR Codes.
+- Freezed e JSON Serializable: modelos imutáveis e serialização.
+- PDF e Printing: relatórios e documentos.
+- CSV e Excel: importação/exportação.
+- Local Notifications: notificações.
+- Workmanager: tarefas em segundo plano, quando suportadas.
+- Connectivity Plus: estado de conectividade.
+- Cryptography: operações criptográficas.
+- WebRTC: comunicação directa entre dispositivos, se tecnicamente adequada.
+
+Verifica a compatibilidade, manutenção, licenças e versões actuais das dependências antes de as adicionar.
+
+Não introduzas bibliotecas desnecessárias.
+
+## Persistência
+
+SQLite local como fonte de dados operacional de cada dispositivo.
+
+Utilizar UUIDs para identificar entidades.
+
+Criar índices, constraints, transacções, chaves estrangeiras e migrações.
+
+## Sincronização
+
+Arquitectura local-first com sincronização incremental e P2P.
+
+A sincronização deve ser uma camada independente, sem misturar a lógica de comunicação com as regras de negócio.
+
+Não assumir que todos os dispositivos estarão online ao mesmo tempo.
+
+---
+
+# 4. IDENTIDADE E EXPERIÊNCIA VISUAL
+
+Criar uma identidade visual profissional e moderna.
+
+O Kadurno deve transmitir:
+
+- Confiança.
+- Organização.
+- Simplicidade.
+- Eficiência.
+- Segurança.
+
+Não utilizar um design genérico de dashboard administrativo.
+
+A aplicação deve parecer um produto comercial real.
+
+## Direcção visual
+
+Criar um sistema visual consistente com:
+
+- Cores principais sóbrias.
+- Fundo claro.
+- Superfícies bem definidas.
+- Tipografia legível.
+- Botões grandes.
+- Ícones intuitivos.
+- Espaçamento consistente.
+- Hierarquia visual clara.
+- Estados de sucesso, erro, alerta e informação.
+
+Utilizar uma paleta inicial sugerida:
+
+- Verde escuro: `#183B35`.
+- Fundo quente: `#F4EDE4`.
+- Terracota: `#C58C68`.
+- Cinza escuro: `#25272B`.
+- Branco: `#FFFFFF`.
+
+Centralizar cores, tipografia, espaçamentos, raios e estilos num Design System.
+
+Usar tema claro por padrão, independentemente do tema do sistema. A identidade visual usa um ícone de caderno e mantém o nome Kadurno.
+
+## Responsividade
+
+Telemóvel:
+
+- Navegação inferior.
+- Acções principais acessíveis.
+- Formulários simples.
+- Listas compactas.
+
+Tablet:
+
+- Navegação lateral.
+- Painéis em duas ou mais colunas.
+- Tabelas e listas mais completas.
+- Dashboard com mais informação visível.
+- POS optimizado para ecrãs maiores.
+
+Não simplesmente esticar o layout mobile no tablet.
+
+## Acessibilidade
+
+- Tamanho de letra ajustável.
+- Contraste adequado.
+- Labels claros.
+- Feedback visual.
+- Confirmações para operações críticas.
+- Formatação monetária consistente.
+- Estados vazios com instruções úteis.
+
+Idioma inicial: Português.
+
+Moeda inicial: MZN.
+
+Formato monetário: MT.
+
+Datas e horas devem respeitar a configuração regional do dispositivo ou do negócio.
+
+---
+
+# 5. ESTRUTURA DE NAVEGAÇÃO
+
+Criar as seguintes áreas principais:
+
+1. Início.
+2. Vendas.
+3. Produtos.
+4. Finanças.
+5. Frangos.
+6. Clientes.
+7. Mais.
+
+A navegação deve adaptar-se ao tamanho do dispositivo.
+
+O administrador poderá configurar quais os módulos disponíveis no negócio.
+
+Criar também:
+
+- Perfil.
+- Definições.
+- Utilizadores.
+- Dispositivos.
+- Sincronização.
+- Auditoria.
+- Backups.
+- Importação e exportação.
+
+---
+
+# 6. ONBOARDING E CONFIGURAÇÃO INICIAL
+
+No primeiro arranque:
+
+1. Apresentar introdução curta.
+2. Iniciar sem código de activação.
+3. Permitir criar um negócio.
+4. Solicitar nome do negócio.
+5. Permitir criar um estabelecimento.
+6. Solicitar localização opcional.
+7. Escolher módulos:
+   - Kadurno Business — gestão comercial.
+   - Gestão avícola.
+   - Kadurno Finance — gestão financeira.
+8. Configurar moeda.
+9. Configurar regras de arredondamento.
+10. Criar administrador.
+11. Apresentar tutorial rápido.
+
+A criação inicial deve ser simples.
+
+Não solicitar informações desnecessárias.
+
+Permitir concluir a configuração sem Internet.
+
+---
+
+# 7. NEGÓCIOS E ESTABELECIMENTOS
+
+Implementar gestão de negócios e estabelecimentos.
+
+Um negócio pode possuir vários estabelecimentos.
+
+Cada estabelecimento pode ter:
+
+- Nome.
+- Localização.
+- Produtos.
+- Stock.
+- Caixa.
+- Vendas.
+- Despesas.
+- Funcionários.
+- Clientes.
+- Fornecedores.
+
+Permitir:
+
+- Criar estabelecimento.
+- Editar.
+- Desactivar.
+- Consultar resultados.
+- Consultar histórico.
+- Alternar entre estabelecimentos.
+
+O administrador deve conseguir visualizar:
+
+- Cada estabelecimento individualmente.
+- Resultados consolidados.
+- Comparação entre estabelecimentos.
+
+Não misturar stocks de estabelecimentos diferentes sem uma operação explícita de transferência.
+
+---
+
+# 8. UTILIZADORES E SEGURANÇA DE ACESSO
+
+O primeiro utilizador é obrigatoriamente o administrador.
+
+O administrador pode criar outros utilizadores.
+
+Exemplo:
+
+- Aquilívio — ADMIN.
+- Maria — MANAGER.
+- Carlos — SELLER.
+
+Cada utilizador deve ter:
+
+- UUID.
+- Nome.
+- Nome de utilizador.
+- Senha opcional, definida pelo administrador.
+- Fotografia opcional.
+- Estado.
+- Papel.
+- Permissões.
+- Data de criação.
+
+Permitir utilizadores sem senha: escolher o nome e entrar. Só o ADMIN gere utilizadores e opções de senha.
+
+Implementar autenticação local segura.
+
+Nunca guardar senhas em texto simples.
+
+Utilizar hash apropriado para senhas, com salt individual e parâmetros adequados.
+
+O administrador pode:
+
+- Criar utilizadores.
+- Editar.
+- Desactivar.
+- Redefinir credenciais.
+- Consultar actividades.
+- Atribuir permissões.
+- Consultar vendas individuais.
+
+Um vendedor não deve ter acesso automático a:
+
+- Relatórios financeiros globais.
+- Gestão de utilizadores.
+- Exportação integral.
+- Auditoria administrativa.
+
+Criar permissões granulares.
+
+## Sessões
+
+Implementar:
+
+- Selecção de utilizador.
+- Introdução de senha apenas nos perfis que têm senha definida.
+- Bloqueio automático configurável.
+- Terminar sessão.
+- Protecção contra tentativas repetidas.
+- Registo de acessos.
+
+A identidade do utilizador deve acompanhar cada operação.
+
+---
+
+# 9. CATÁLOGO DE PRODUTOS
+
+Criar um catálogo central reutilizável.
+
+Campos:
+
+- Nome.
+- Categoria.
+- Descrição.
+- Código interno.
+- Código de barras.
+- QR Code opcional.
+- Fotografias.
+- Unidade de medida.
+- Estado.
+- Fornecedor principal.
+- Custo de aquisição.
+- Preço de venda.
+- Margem pretendida.
+- Quantidade mínima.
+
+Permitir adicionar produtos manualmente.
+
+Permitir utilizar a câmara para ler códigos de barras.
+
+Permitir adicionar fotografias.
+
+A leitura do código não deve assumir automaticamente que todos os dados comerciais estão disponíveis.
+
+Depois da leitura, permitir preencher os dados em falta.
+
+Quando o código já existir, apresentar o produto correspondente.
+
+Criar pesquisa por:
+
+- Nome.
+- Código.
+- Categoria.
+- Código de barras.
+
+Permitir:
+
+- Editar.
+- Activar.
+- Desactivar.
+- Consultar histórico.
+- Consultar stock.
+- Consultar preços.
+- Consultar vendas.
+
+---
+
+# 10. UNIDADES E PRODUTOS VENDIDOS AO PESO
+
+Suportar:
+
+- Unidade.
+- Kg.
+- Grama.
+- Litro.
+- Mililitro.
+- Caixa.
+- Saco.
+- Pacote.
+- Dúzia.
+
+Permitir unidades de compra diferentes das unidades de venda.
+
+Exemplo:
+
+Compra: saco de 25 kg.
+
+Venda: quilograma.
+
+O sistema deve converter correctamente as quantidades.
+
+Suportar pesos decimais.
+
+Exemplo:
+
+1,35 kg de peixe.
+
+Não arredondar indevidamente quantidades físicas.
+
+Criar regras de conversão de unidades configuráveis.
+
+---
+
+# 11. PRECIFICAÇÃO E MARGENS
+
+Criar ferramenta de cálculo de preço.
+
+Três modalidades:
+
+## A. Preço manual
+
+O utilizador define directamente o preço final.
+
+Exemplo:
+
+Açúcar: 85 MT.
+
+## B. Preço por margem
+
+O utilizador informa:
+
+- Custo de aquisição.
+- Margem pretendida.
+
+O sistema calcula o preço sugerido.
+
+## C. Preço por acréscimo
+
+O utilizador informa:
+
+- Custo.
+- Percentagem de acréscimo.
+
+O sistema calcula o preço sugerido.
+
+Distinguir:
+
+Margem sobre venda:
+
+Preço = Custo / (1 - margem).
+
+Acréscimo sobre custo:
+
+Preço = Custo × (1 + acréscimo).
+
+Permitir definir margem padrão, por exemplo 5%, e alterar individualmente.
+
+Mostrar claramente o custo, o preço sugerido e o lucro bruto unitário estimado.
+
+Não assumir que a margem é igual ao lucro líquido do negócio.
+
+## Arredondamento
+
+Criar configuração global e possibilidade de excepção por produto.
+
+Opções:
+
+- Inteiro mais próximo.
+- Sempre para cima.
+- Sempre para baixo.
+- Múltiplo de 5 MT.
+- Múltiplo de 10 MT.
+- Casas decimais configuráveis.
+- Sem arredondamento adicional.
+
+Exemplo:
+
+26,67 MT.
+
+Inteiro mais próximo: 27 MT.
+
+Para cima: 27 MT.
+
+Para baixo: 26 MT.
+
+O utilizador pode substituir o valor sugerido por preço manual.
+
+Guardar o preço final e a regra aplicada.
+
+Utilizar operações monetárias com precisão decimal, evitando erros de floating point.
+
+---
+
+# 12. COMPRAS E FORNECEDORES
+
+Criar gestão de fornecedores.
+
+Campos:
+
+- Nome.
+- Contacto opcional.
+- Endereço opcional.
+- Produtos fornecidos.
+- Observações.
+
+Criar registo de compras:
+
+- Fornecedor.
+- Data.
+- Produtos.
+- Quantidades.
+- Custos unitários.
+- Descontos.
+- Transporte.
+- Outros encargos.
+- Total.
+- Valor pago.
+- Valor em dívida.
+- Forma de pagamento.
+
+A compra deve actualizar o stock dentro de uma transacção.
+
+Se existir saldo por pagar, criar conta a pagar.
+
+Manter histórico de preços por fornecedor.
+
+Permitir compras parciais, quando aplicável, sem duplicar movimentos.
+
+---
+
+# 13. INVENTÁRIO E MOVIMENTOS DE STOCK
+
+O stock deve ser controlado através de movimentos.
+
+Tipos:
+
+- Compra.
+- Venda.
+- Devolução.
+- Perda.
+- Dano.
+- Consumo próprio.
+- Ajuste de inventário.
+- Transferência.
+- Correcção autorizada.
+
+Cada movimento deve guardar:
+
+- Produto.
+- Estabelecimento.
+- Quantidade.
+- Tipo.
+- Data.
+- Utilizador.
+- Documento de origem.
+- Motivo.
+
+Criar contagem física.
+
+Comparar:
+
+- Stock registado.
+- Stock contado.
+- Diferença.
+
+Exigir justificação para ajustes.
+
+Criar alertas de stock baixo.
+
+Criar alertas de validade.
+
+Quando houver vários lotes de um produto, permitir controlo de validade e prioridade FEFO (primeiro a expirar, primeiro a sair).
+
+---
+
+# 14. PONTO DE VENDA
+
+Criar POS rápido e funcional.
+
+O fluxo principal:
+
+1. Pesquisar ou ler produto.
+2. Adicionar ao carrinho.
+3. Alterar quantidade.
+4. Confirmar preço.
+5. Seleccionar forma de pagamento.
+6. Introduzir valor recebido.
+7. Calcular troco.
+8. Confirmar.
+9. Guardar venda.
+
+O ecrã deve apresentar:
+
+- Nome.
+- Fotografia.
+- Preço.
+- Quantidade.
+- Subtotal.
+- Total.
+- Valor recebido.
+- Troco.
+
+Permitir:
+
+- Venda por unidade.
+- Venda por peso.
+- Preço manual autorizado.
+- Desconto.
+- Pagamento integral.
+- Pagamento parcial.
+- Crédito.
+- Pagamento misto.
+
+## Troco
+
+Exemplo:
+
+Total: 175 MT.
+
+Cliente entrega: 200 MT.
+
+Troco: 25 MT.
+
+Se entregar 150 MT, apresentar saldo em falta de 25 MT.
+
+Permitir concluir como pagamento parcial ou crédito, conforme autorização.
+
+Nunca apresentar troco negativo.
+
+## Métodos de pagamento
+
+- Dinheiro.
+- M-Pesa.
+- e-Mola.
+- Transferência bancária.
+- Crédito.
+- Outros configuráveis.
+
+Registar o método e o valor individual de cada pagamento.
+
+## Venda concluída
+
+Criar comprovativo digital.
+
+Permitir partilhar ou imprimir quando suportado.
+
+Actualizar stock, caixa, pagamentos e resultados de forma transaccional.
+
+Identificar o vendedor.
+
+---
+
+# 15. DEVOLUÇÕES
+
+Implementar gestão de devoluções.
+
+Permitir localizar a venda original.
+
+Seleccionar produto e quantidade.
+
+Suportar devoluções parciais e totais.
+
+Registar:
+
+- Venda original.
+- Produto.
+- Quantidade.
+- Valor original.
+- Valor devolvido.
+- Motivo.
+- Responsável.
+- Data.
+- Método de reembolso.
+- Estado do produto.
+
+Motivos:
+
+- Produto danificado.
+- Produto errado.
+- Produto expirado.
+- Desistência.
+- Outros.
+
+Destino:
+
+- Repor stock vendável.
+- Stock danificado.
+- Perda.
+- Não repor.
+
+Métodos de reembolso:
+
+- Dinheiro.
+- M-Pesa.
+- e-Mola.
+- Crédito na loja.
+- Troca por produto.
+
+Não permitir devolver mais unidades do que as disponíveis para devolução.
+
+A devolução deve gerar movimentos inversos de stock e financeiros.
+
+Não alterar nem eliminar a venda original.
+
+Criar histórico completo.
+
+---
+
+# 16. CAIXA
+
+Criar abertura e fecho de caixa.
+
+Abertura:
+
+- Data.
+- Utilizador.
+- Saldo inicial.
+
+Movimentos:
+
+- Vendas em dinheiro.
+- Outros recebimentos.
+- Despesas.
+- Reembolsos.
+- Levantamentos.
+- Entradas de capital.
+
+Fecho:
+
+- Saldo esperado.
+- Dinheiro contado.
+- Diferença.
+- Observações.
+- Responsável.
+
+Distinguir vendas pagas por dinheiro de vendas pagas por carteiras móveis ou crédito.
+
+Criar histórico de caixas por dia e utilizador.
+
+---
+
+# 17. GESTÃO FINANCEIRA
+
+Criar centro financeiro.
+
+Categorias iniciais:
+
+- Compra de mercadoria.
+- Transporte.
+- Energia.
+- Água.
+- Renda.
+- Salários.
+- Manutenção.
+- Internet.
+- Medicamentos.
+- Alimentação.
+- Outros.
+
+Classificar:
+
+- Despesas fixas.
+- Despesas variáveis.
+- Despesas extraordinárias.
+
+Permitir despesas recorrentes.
+
+Registar:
+
+- Valor.
+- Data.
+- Categoria.
+- Descrição.
+- Estabelecimento.
+- Responsável.
+- Estado.
+- Fotografia de comprovativo.
+
+Distinguir correctamente:
+
+- Receita.
+- Custo de mercadoria vendida.
+- Despesa operacional.
+- Movimento de caixa.
+- Levantamento pessoal.
+- Capital introduzido.
+- Empréstimo.
+- Dívida.
+
+Os levantamentos pessoais não são despesas operacionais.
+
+Produtos retirados para consumo próprio devem gerar movimento de stock ao custo apropriado, sem criar uma venda fictícia.
+
+---
+
+# 18. CLIENTES E DÍVIDAS
+
+Criar cadastro de clientes.
+
+Contacto opcional.
+
+Permitir vendas a crédito e empréstimos em dinheiro.
+
+Guardar:
+
+- Cliente.
+- Operação.
+- Produtos.
+- Quantidades.
+- Valor.
+- Pagamento inicial.
+- Saldo.
+- Data.
+- Data prevista de pagamento.
+- Observações.
+
+Permitir:
+
+- Pagamento parcial.
+- Pagamento integral.
+- Histórico.
+- Alertas.
+- Dívidas vencidas.
+- Pesquisa por nome.
+
+Distinguir contas a receber de dinheiro disponível.
+
+---
+
+# 19. XITIQUE E MOVIMENTOS PESSOAIS
+
+Criar módulo de xitique.
+
+Permitir:
+
+- Grupos.
+- Participantes.
+- Contribuições.
+- Periodicidade.
+- Datas.
+- Pagamentos.
+- Pendências.
+- Histórico.
+
+Criar registos separados para:
+
+- Dinheiro retirado para casa.
+- Produtos consumidos pela família.
+- Capital introduzido.
+- Movimentos pessoais.
+
+Não misturar automaticamente estas operações com despesas do negócio.
+
+---
+
+# 20. MÓDULO DE AVICULTURA
+
+Criar módulo para gestão de criação de frangos.
+
+Organizar toda a actividade por lotes independentes.
+
+## 20.1 Lotes
+
+Cada lote terá:
+
+- Código.
+- Data de entrada.
+- Quantidade inicial.
+- Fornecedor.
+- Tipo ou raça.
+- Custo unitário.
+- Custo total.
+- Fotografias.
+- Observações.
+- Estado.
+
+Manter histórico de lotes concluídos.
+
+## 20.2 Rações
+
+Criar catálogo reutilizável.
+
+Campos:
+
+- Marca.
+- Nome comercial.
+- Fabricante.
+- Fase.
+- Peso.
+- Preço.
+- Fornecedor.
+- Validade.
+
+Permitir compras e consumo por lote.
+
+Exemplo:
+
+5 sacos de 50 kg.
+
+Preço unitário: 2.000 MT.
+
+Registar:
+
+- Quantidade comprada.
+- Quantidade consumida.
+- Data.
+- Lote.
+- Custo.
+
+## 20.3 Medicamentos e vacinas
+
+Criar catálogo reutilizável.
+
+Campos:
+
+- Nome.
+- Marca.
+- Fabricante.
+- Tipo.
+- Finalidade.
+- Apresentação.
+- Unidade.
+- Custo.
+- Fornecedor.
+- Validade.
+- Instruções veterinárias.
+
+Registar tratamentos por lote e data.
+
+Não inventar dosagens nem protocolos veterinários.
+
+## 20.4 Mortalidade
+
+Registar:
+
+- Data.
+- Quantidade.
+- Causa, se conhecida.
+- Observações.
+
+Calcular:
+
+Quantidade restante = Entrada - Mortes - Vendas - Outras saídas.
+
+Calcular taxa de mortalidade.
+
+Exemplo:
+
+200 pintos.
+
+5 mortos.
+
+40 vendidos.
+
+155 restantes.
+
+Detectar inconsistências.
+
+## 20.5 Equipamentos
+
+Registar:
+
+- Bebedouros.
+- Comedouros.
+- Lâmpadas.
+- Aquecedores.
+- Outros.
+
+Guardar quantidade e estado.
+
+## 20.6 Rotinas
+
+Criar tarefas e horários configuráveis.
+
+Exemplos:
+
+- Verificar água.
+- Repor ração.
+- Verificar temperatura.
+- Limpar.
+- Inspeccionar.
+- Verificar equipamentos.
+
+Criar lembretes e checklist diário.
+
+## 20.7 Pesagem
+
+Registar amostras de peso.
+
+Calcular média e evolução.
+
+## 20.8 Venda de frangos
+
+Permitir venda por unidade ou peso.
+
+Registar cliente, quantidade, preço, lote, pagamento e dívida.
+
+Actualizar quantidade do lote.
+
+## 20.9 Fecho do lote
+
+Gerar relatório com:
+
+- Pintos iniciais.
+- Mortes.
+- Vendas.
+- Saldo de aves.
+- Ração.
+- Medicamentos.
+- Transporte.
+- Outros custos.
+- Receita.
+- Dívidas.
+- Resultado.
+- Mortalidade.
+- Custo médio por frango.
+
+Manter histórico permanente.
+
+---
+
+# 21. CONTABILIDADE GERENCIAL E RELATÓRIOS
+
+Criar um centro de resultados.
+
+Separar:
+
+- Mercearia.
+- Avicultura.
+- Estabelecimento.
+- Negócio consolidado.
+
+Fórmulas:
+
+Lucro bruto = Receita de vendas - Custo das mercadorias vendidas.
+
+Resultado operacional = Lucro bruto - Despesas operacionais.
+
+O stock adquirido não é integralmente despesa no momento da compra.
+
+Utilizar custo médio ponderado ou outro método documentado para calcular o custo das mercadorias vendidas.
+
+Para frangos, calcular custos por lote.
+
+Distinguir:
+
+- Lucro.
+- Prejuízo.
+- Fluxo de caixa.
+- Contas a receber.
+- Contas a pagar.
+- Valor de stock.
+- Capital investido.
+
+Se os registos forem incompletos, indicar que o resultado é estimado.
+
+Não inventar custos que não tenham sido registados.
+
+Criar relatórios:
+
+- Vendas diárias.
+- Vendas mensais.
+- Despesas.
+- Lucro estimado.
+- Stock.
+- Produtos mais vendidos.
+- Clientes devedores.
+- Fornecedores por pagar.
+- Resultados por funcionário.
+- Resultados por estabelecimento.
+- Resultados por lote.
+
+Permitir filtros por período.
+
+---
+
+# 22. DASHBOARD
+
+Dashboard principal com:
+
+- Vendas de hoje.
+- Entradas.
+- Saídas.
+- Lucro estimado.
+- Caixa.
+- Dívidas.
+- Produtos em falta.
+- Produtos próximos da validade.
+- Produtos mais vendidos.
+- Vendas por funcionário.
+- Evolução de vendas.
+- Lotes activos.
+- Mortalidade.
+- Custos avícolas.
+- Tarefas pendentes.
+
+Criar cartões informativos e gráficos simples.
+
+Evitar excesso de informação.
+
+Permitir navegar do indicador para os registos que o originaram.
+
+---
+
+# 23. NOTIFICAÇÕES E ALERTAS
+
+Criar notificações locais.
+
+Tipos:
+
+- Stock baixo.
+- Produto esgotado.
+- Produto perto da validade.
+- Dívida próxima do vencimento.
+- Dívida vencida.
+- Tarefa de avicultura.
+- Verificação de equipamentos.
+- Sincronização pendente.
+- Erro de backup.
+- Lote com inconsistências.
+
+Permitir activar, desactivar e configurar cada alerta.
+
+---
+
+# 24. IMPORTAÇÃO E EXPORTAÇÃO
+
+Permitir importar CSV e XLSX.
+
+Entidades:
+
+- Produtos.
+- Stock.
+- Clientes.
+- Fornecedores.
+- Despesas.
+- Outros dados compatíveis.
+
+Fluxo:
+
+1. Escolher ficheiro.
+2. Pré-visualizar.
+3. Mapear colunas.
+4. Validar.
+5. Identificar duplicados.
+6. Confirmar.
+7. Apresentar relatório.
+
+Permitir exportar:
+
+- CSV.
+- XLSX.
+- PDF.
+
+Criar relatórios PDF profissionais com:
+
+- Nome do negócio.
+- Estabelecimento.
+- Período.
+- Data de geração.
+- Totais.
+- Detalhes.
+- Responsável.
+
+Criar backup integral encriptado.
+
+---
+
+# 25. AUDITORIA
+
+Todas as operações importantes devem ser auditadas.
+
+Guardar:
+
+- Utilizador.
+- Dispositivo.
+- Data.
+- Tipo de operação.
+- Entidade.
+- Valor anterior.
+- Novo valor.
+- Motivo.
+
+Não apagar operações financeiras.
+
+Utilizar estornos e reversões.
+
+Permitir consultar:
+
+- Histórico de vendas.
+- Alterações de preço.
+- Ajustes de stock.
+- Devoluções.
+- Alterações de dívida.
+- Pagamentos.
+- Utilizadores.
+- Sincronização.
+- Backups.
+
+A auditoria não deve ser editável por utilizadores comuns.
+
+---
+
+# 26. OFFLINE-FIRST
+
+Toda a operação essencial deve funcionar sem Internet.
+
+Isto inclui:
+
+- Autenticação local.
+- Produtos.
+- Stock.
+- Vendas.
+- Devoluções.
+- Caixa.
+- Despesas.
+- Dívidas.
+- Clientes.
+- Fornecedores.
+- Avicultura.
+- Relatórios locais.
+- Auditoria.
+
+Não bloquear operações porque o dispositivo está offline.
+
+Criar indicadores claros:
+
+- Offline.
+- Online.
+- Sincronização pendente.
+- Sincronizado.
+- Erro de sincronização.
+
+Os dados devem persistir localmente.
+
+A perda de Internet não pode causar perda de operações.
+
+---
+
+# 27. SINCRONIZAÇÃO P2P
+
+Esta é uma funcionalidade estratégica do Kadurno.
+
+Pretendo permitir que dois ou mais dispositivos partilhem o mesmo negócio.
+
+Exemplo:
+
+Maria é administradora.
+
+Carlos é vendedor.
+
+Maria utiliza o dispositivo A.
+
+Carlos utiliza o dispositivo B.
+
+Maria autoriza Carlos por QR Code.
+
+Carlos recebe os dados e permissões atribuídas.
+
+Ambos trabalham mesmo offline.
+
+Quando existe conectividade, os dispositivos sincronizam as operações directamente, sem servidor central de armazenamento comercial.
+
+## 27.1 Requisitos
+
+- Device ID único.
+- Business ID.
+- Identidade criptográfica por dispositivo.
+- Utilizador associado.
+- Permissões.
+- Autorização pelo administrador.
+- Sincronização incremental.
+- Fila persistente.
+- Repetição segura.
+- Detecção de conflitos.
+- Histórico.
+- Revogação de dispositivos.
+
+## 27.2 Tecnologias
+
+Investigar:
+
+- WebRTC Data Channels.
+- STUN.
+- Sinalização.
+- Descoberta de dispositivos.
+- Comunicação local.
+- Wi-Fi Direct, quando suportado.
+- Alternativas multiplataforma.
+
+A sinalização pode utilizar uma infraestrutura mínima, mas não deve armazenar os dados comerciais.
+
+Não prometer conectividade P2P universal. Algumas redes exigirão TURN ou um fallback.
+
+Explicar o impacto de qualquer infraestrutura intermediária.
+
+## 27.3 Modelo de eventos
+
+Cada evento deve incluir:
+
+- event_id.
+- business_id.
+- device_id.
+- user_id.
+- entity_type.
+- entity_id.
+- operation.
+- payload.
+- created_at.
+- schema_version.
+- sync_status.
+
+Implementar idempotência.
+
+Uma operação recebida não pode ser aplicada duas vezes.
+
+Não depender exclusivamente do relógio do dispositivo para resolver conflitos.
+
+## 27.4 Conflitos
+
+Exemplo:
+
+O último produto é vendido offline em dois dispositivos.
+
+Não apagar uma venda.
+
+Não esconder a divergência.
+
+Preservar as duas operações e criar um conflito de stock para resolução.
+
+O administrador deve conseguir visualizar e resolver o conflito.
+
+## 27.5 Sincronização de imagens
+
+As fotografias devem ser transferidas de forma incremental.
+
+Utilizar identificadores e hashes para evitar transferir ficheiros repetidos.
+
+---
+
+# 28. ADICIONAR DISPOSITIVO POR QR CODE
+
+O administrador abre:
+
+Definições → Dispositivos → Adicionar dispositivo.
+
+Gerar QR Code temporário e seguro.
+
+O novo dispositivo lê o QR Code.
+
+Estabelecer ligação autenticada.
+
+O administrador confirma a autorização.
+
+Seleccionar:
+
+- Utilizador.
+- Estabelecimento.
+- Permissões.
+- Módulos autorizados.
+
+O novo dispositivo recebe os dados necessários.
+
+O QR Code não deve transportar toda a base de dados nem credenciais permanentes.
+
+Implementar expiração, uso único e protecção contra repetição.
+
+---
+
+# 29. TRANSFERÊNCIA INTEGRAL DE NEGÓCIO
+
+Criar funcionalidade separada para migrar o negócio para outro telemóvel.
+
+Apenas ADMIN pode iniciar.
+
+Fluxo:
+
+1. Criar backup.
+2. Gerar sessão temporária.
+3. Apresentar QR Code.
+4. Novo dispositivo lê.
+5. Estabelecer ligação.
+6. Transferir dados.
+7. Verificar integridade.
+8. Confirmar.
+9. Apresentar resultado.
+
+Transferir:
+
+- Negócio.
+- Estabelecimentos.
+- Utilizadores.
+- Produtos.
+- Fotografias.
+- Stock.
+- Clientes.
+- Fornecedores.
+- Compras.
+- Vendas.
+- Devoluções.
+- Pagamentos.
+- Despesas.
+- Dívidas.
+- Lotes.
+- Rações.
+- Medicamentos.
+- Auditoria.
+- Configurações.
+
+Não apagar os dados originais automaticamente.
+
+---
+
+# 30. BACKUP E RESTAURO
+
+Criar:
+
+- Backup manual.
+- Backup automático local.
+- Backup exportável.
+- Restauro.
+- Verificação de integridade.
+
+Backups devem ser encriptados.
+
+Permitir guardar em localização escolhida pelo administrador.
+
+Criar um procedimento de recuperação.
+
+Antes de restaurar, criar backup do estado actual.
+
+Nunca sobrescrever dados sem confirmação explícita.
+
+---
+
+# 31. APLICAÇÃO ÚNICA
+
+Kadurno funciona sem activação ou código de licença. Não criar aplicação separada de licenciamento.
+A senha dos utilizadores é opcional e gerida apenas pelo administrador. Preservar os dados existentes ao alterar o acesso.
+
+---
+
+# 32. MODELO DE DADOS
+
+Criar esquema normalizado com UUIDs.
+
+Entidades principais:
+
+CORE:
+- Business
+- Establishment
+- User
+- Role
+- Permission
+- UserPermission
+- Device
+
+COMERCIAL:
+- Product
+- ProductCategory
+- ProductPhoto
+- ProductUnit
+- UnitConversion
+- Supplier
+- Purchase
+- PurchaseItem
+- Stock
+- StockMovement
+- ProductBatch
+
+VENDAS:
+- Sale
+- SaleItem
+- Payment
+- Return
+- ReturnItem
+- Receipt
+
+FINANÇAS:
+- Expense
+- ExpenseCategory
+- CashSession
+- CashMovement
+- Customer
+- Receivable
+- ReceivablePayment
+- Payable
+- CapitalMovement
+- PersonalWithdrawal
+
+XITIQUE:
+- XitiqueGroup
+- XitiqueParticipant
+- XitiqueContribution
+
+AVICULTURA:
+- Flock
+- BirdMovement
+- Feed
+- FeedPurchase
+- FeedConsumption
+- Medicine
+- Treatment
+- Equipment
+- DailyTask
+- WeightRecord
+- FlockSale
+
+SINCRONIZAÇÃO:
+- SyncEvent
+- SyncDevice
+- SyncCursor
+- SyncConflict
+- SyncSession
+
+SISTEMA:
+- AuditLog
+- Backup
+- Notification
+- AppSettings
+- ImportJob
+- ExportJob
+
+Criar índices e constraints adequados.
+
+Todas as operações relacionadas devem ser transaccionais.
+
+Criar diagramas ER e documentação das relações.
+
+---
+
+# 33. REGRAS FINANCEIRAS CRÍTICAS
+
+Estas regras devem ser implementadas e testadas.
+
+1. Uma venda não é necessariamente dinheiro recebido.
+2. Uma venda a crédito cria uma conta a receber.
+3. Um pagamento parcial reduz a dívida, não cria uma nova venda.
+4. Uma compra de stock não é automaticamente uma despesa integral.
+5. O custo da mercadoria vendida deve acompanhar a venda.
+6. Uma devolução deve inverter os movimentos correspondentes.
+7. O troco não é receita.
+8. Levantamentos pessoais não são despesas operacionais.
+9. Produtos consumidos pela família não são vendas.
+10. O valor de stock deve ser calculado a partir dos custos de aquisição.
+11. A margem bruta não é lucro líquido.
+12. O resultado deve indicar quando existem dados incompletos.
+13. As vendas por funcionário devem identificar o responsável.
+14. Os pagamentos mistos devem ser divididos por método.
+15. Os arredondamentos devem ser consistentes.
+
+---
+
+# 34. TESTES OBRIGATÓRIOS
+
+Criar testes unitários para:
+
+- Cálculo de margem.
+- Acréscimo.
+- Preço final.
+- Arredondamento.
+- Conversão de unidades.
+- Troco.
+- Pagamento parcial.
+- Pagamento misto.
+- Devolução.
+- Stock.
+- Custo médio ponderado.
+- Contas a receber.
+- Caixa.
+- Lucro.
+- Despesas.
+- Mortalidade.
+- Fecho de lote.
+- Idempotência.
+- Sincronização.
+- Conflitos.
+
+Criar testes de integração:
+
+- Criar negócio.
+- Criar administrador.
+- Adicionar produto.
+- Comprar mercadoria.
+- Vender produto.
+- Receber pagamento.
+- Calcular troco.
+- Registar dívida.
+- Receber pagamento parcial.
+- Devolver produto.
+- Fechar caixa.
+- Registar lote.
+- Registar mortalidade.
+- Registar consumo de ração.
+- Vender frangos.
+- Sincronizar dois dispositivos.
+
+Testar também:
+
+- Sem Internet.
+- Reinício da aplicação.
+- Falha de escrita.
+- Falha de sincronização.
+- Migração da base de dados.
+- Restauro de backup.
+- Utilizador sem permissões.
+- Dispositivo revogado.
+
+---
+
+# 35. ESTRUTURA DE PASTAS
+
+Adoptar uma estrutura modular semelhante a:
+
+lib/
+  app/
+    app.dart
+    router/
+    theme/
+    localization/
+
+  core/
+    database/
+    security/
+    errors/
+    money/
+    utils/
+    widgets/
+    constants/
+
+  features/
+    onboarding/
+    authentication/
+    business/
+    establishments/
+    users/
+    products/
+    inventory/
+    suppliers/
+    purchases/
+    sales/
+    returns/
+    payments/
+    cash/
+    finance/
+    customers/
+    debts/
+    xitique/
+    poultry/
+    reports/
+    notifications/
+    audit/
+    devices/
+    synchronization/
+    backup/
+    settings/
+
+  shared/
+    models/
+    widgets/
+    services/
+
+test/
+  unit/
+  integration/
+  widget/
+
+docs/
+  architecture/
+  database/
+  business-rules/
+  synchronization/
+  security/
+
+Criar ficheiros adicionais quando forem necessários, sem transformar a estrutura numa hierarquia excessivamente profunda.
+
+---
+
+# 36. FASES DE DESENVOLVIMENTO
+
+## FASE 0 — Auditoria e planeamento
+
+- Analisar o repositório.
+- Verificar Flutter e Dart.
+- Identificar dependências.
+- Definir arquitectura.
+- Criar documentação.
+- Desenhar modelo de dados.
+- Identificar riscos técnicos.
+
+## FASE 1 — Fundação
+
+- Configuração.
+- SQLite.
+- Migrações.
+- Design System.
+- Onboarding.
+- Negócios.
+- Estabelecimentos.
+- Utilizadores.
+- Autenticação.
+- Auditoria.
+
+## FASE 2 — Produtos e inventário
+
+- Categorias.
+- Produtos.
+- Fotografias.
+- Scanner.
+- Unidades.
+- Conversões.
+- Precificação.
+- Compras.
+- Fornecedores.
+- Stock.
+- Alertas.
+
+## FASE 3 — POS e devoluções
+
+- Carrinho.
+- Vendas.
+- Pesagem.
+- Pagamentos.
+- Troco.
+- Devoluções.
+- Recibos.
+- Caixa.
+
+## FASE 4 — Finanças
+
+- Receitas.
+- Despesas.
+- Dívidas.
+- Pagamentos parciais.
+- Xitique.
+- Levantamentos.
+- Relatórios financeiros.
+
+## FASE 5 — Avicultura
+
+- Lotes.
+- Pintos.
+- Rações.
+- Medicamentos.
+- Mortalidade.
+- Equipamentos.
+- Rotinas.
+- Pesagem.
+- Vendas.
+- Fecho de lote.
+
+## FASE 6 — Relatórios e dados
+
+- Dashboard.
+- CSV.
+- Excel.
+- PDF.
+- Importação.
+- Exportação.
+- Backup.
+- Restauro.
+
+## FASE 7 — Dispositivos e sincronização
+
+- Identidade de dispositivo.
+- QR Code.
+- Adição de utilizador.
+- Autorização.
+- P2P.
+- Sincronização incremental.
+- Conflitos.
+- Transferência integral.
+
+## FASE 8 — Qualidade e lançamento
+
+- Testes.
+- Segurança.
+- Performance.
+- Responsividade.
+- Acessibilidade.
+- Documentação.
+- APK de produção.
+- Instruções de instalação.
+
+---
+
+# 37. CRITÉRIOS DE ACEITAÇÃO
+
+O Kadurno só poderá ser considerado funcional quando:
+
+- Um administrador consegue criar um negócio.
+- Consegue adicionar estabelecimentos.
+- Consegue criar utilizadores com senhas.
+- Consegue adicionar produtos manualmente.
+- Consegue ler códigos de barras.
+- Consegue fotografar produtos.
+- Consegue calcular preços e margens.
+- Consegue registar compras.
+- Consegue actualizar stock.
+- Consegue vender produtos.
+- Consegue calcular troco.
+- Consegue processar devoluções.
+- Consegue controlar despesas.
+- Consegue registar dívidas.
+- Consegue receber pagamentos parciais.
+- Consegue consultar lucros e resultados estimados.
+- Consegue criar lotes de frangos.
+- Consegue registar mortalidade, rações e medicamentos.
+- Consegue vender frangos.
+- Consegue consultar histórico de lotes.
+- Consegue exportar e importar dados.
+- Consegue fazer backup e restauro.
+- Consegue trabalhar sem Internet.
+- Consegue adicionar dispositivos autorizados.
+- Consegue sincronizar dados entre dispositivos.
+- Consegue identificar conflitos.
+- Consegue consultar auditoria.
+- Consegue utilizar a aplicação num telemóvel e num tablet.
+
+---
+
+# 38. ENTREGA FINAL
+
+Entregar:
+
+1. Aplicação Flutter funcional.
+2. Código organizado.
+3. Base de dados local.
+4. Migrações.
+5. Testes.
+6. Documentação.
+7. Diagramas de arquitectura.
+8. Diagrama de dados.
+9. Manual de utilização.
+10. Instruções de compilação.
+11. APK de teste.
+12. APK de produção, quando estiver validado.
+14. Documentação de sincronização P2P.
+
+Criar também:
+
+- README.md
+- ARCHITECTURE.md
+- DATABASE_SCHEMA.md
+- BUSINESS_RULES.md
+- SECURITY.md
+- SYNC_PROTOCOL.md
+- IMPLEMENTATION_STATUS.md
+
+---
+
+# 39. PRIMEIRA ACÇÃO DO CODEX
+
+Começa agora.
+
+Primeiro inspecciona o repositório e verifica o ambiente.
+
+Depois apresenta:
+
+1. Diagnóstico do projecto.
+2. Arquitectura proposta.
+3. Estrutura de pastas.
+4. Modelo inicial de dados.
+5. Riscos técnicos.
+6. Plano de execução.
+
+Em seguida, implementa a Fase 1.
+
+Não te limites a explicar o que vais fazer.
+
+Cria os ficheiros, escreve o código, executa os comandos necessários, testa e corrige os problemas.
+
+Quando terminares a Fase 1, actualiza `IMPLEMENTATION_STATUS.md` e continua para as fases seguintes, respeitando a integridade e a qualidade do sistema.
+
+Se não for possível concluir todas as fases numa única sessão, deixa o projecto num estado executável, documenta exactamente o que foi concluído e prossegue a partir daí nas sessões seguintes.
+
+**PRIORIDADES ABSOLUTAS:**
+1. Integridade dos dados.
+2. Correcção financeira.
+3. Funcionamento offline.
+4. Segurança.
+5. Simplicidade de utilização.
+6. Sincronização fiável.
+7. Design profissional.
+8. Escalabilidade.

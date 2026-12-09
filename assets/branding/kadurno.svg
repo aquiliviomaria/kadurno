@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <title>Kadurno — caderno</title>
+  <rect width="512" height="512" rx="112" fill="#183b35"/>
+  <rect x="141" y="96" width="246" height="326" rx="26" fill="#c58c68"/>
+  <rect x="128" y="83" width="246" height="326" rx="26" fill="#fcfaf7"/>
+  <path d="M182 85v322" stroke="#c58c68" stroke-width="8"/>
+  <g stroke="#183b35" stroke-width="15" stroke-linecap="round">
+    <path d="M113 139h36M113 210h36M113 281h36M113 352h36"/>
+    <path d="M216 163h112M216 216h112M216 269h75" stroke-width="12"/>
+  </g>
+  <path d="M291 83h41v60l-20-13-21 13z" fill="#c58c68"/>
+</svg>

@@ -1,0 +1,11 @@
+CREATE TABLE "businesses" ("id" TEXT NOT NULL, "singleton" INTEGER NOT NULL DEFAULT 1 CHECK("singleton" = 1) UNIQUE, "name" TEXT NOT NULL, "currency" TEXT NOT NULL DEFAULT 'MZN', "rounding" TEXT NOT NULL DEFAULT 'cent', "commercial" INTEGER NOT NULL DEFAULT 1 CHECK ("commercial" IN (0, 1)), "poultry" INTEGER NOT NULL DEFAULT 0 CHECK ("poultry" IN (0, 1)), "finance" INTEGER NOT NULL DEFAULT 1 CHECK ("finance" IN (0, 1)), "auto_lock_minutes" INTEGER NOT NULL DEFAULT 5, "created_at" INTEGER NOT NULL, PRIMARY KEY ("id"));
+CREATE TABLE "establishments" ("id" TEXT NOT NULL, "business_id" TEXT NOT NULL REFERENCES businesses (id), "name" TEXT NOT NULL, "location" TEXT NOT NULL DEFAULT '', "active" INTEGER NOT NULL DEFAULT 1 CHECK ("active" IN (0, 1)), "created_at" INTEGER NOT NULL, PRIMARY KEY ("id"));
+CREATE TABLE "accounts" ("id" TEXT NOT NULL, "business_id" TEXT NOT NULL REFERENCES businesses (id), "name" TEXT NOT NULL, "username" TEXT NOT NULL UNIQUE, "role" TEXT NOT NULL CHECK("role" IN ('ADMIN', 'MANAGER', 'SELLER')), "password_hash" TEXT NOT NULL, "active" INTEGER NOT NULL DEFAULT 1 CHECK ("active" IN (0, 1)), "failed_attempts" INTEGER NOT NULL DEFAULT 0, "locked_until" INTEGER NULL, "created_at" INTEGER NOT NULL, PRIMARY KEY ("id"));
+CREATE TABLE "account_permissions" ("account_id" TEXT NOT NULL REFERENCES accounts (id), "permission" TEXT NOT NULL, PRIMARY KEY ("account_id", "permission"));
+CREATE TABLE "devices" ("id" TEXT NOT NULL, "business_id" TEXT NOT NULL REFERENCES businesses (id), "created_at" INTEGER NOT NULL, PRIMARY KEY ("id"));
+CREATE TABLE "audit_logs" ("id" TEXT NOT NULL, "business_id" TEXT NOT NULL REFERENCES businesses (id), "user_id" TEXT NULL REFERENCES accounts (id), "device_id" TEXT NOT NULL REFERENCES devices (id), "action" TEXT NOT NULL, "entity_id" TEXT NOT NULL, "details" TEXT NOT NULL, "created_at" INTEGER NOT NULL, PRIMARY KEY ("id"));
+CREATE INDEX audit_business_date ON audit_logs (business_id, created_at);
+CREATE INDEX establishments_business ON establishments (business_id);
+CREATE TRIGGER audit_no_update BEFORE UPDATE ON audit_logs BEGIN SELECT RAISE(ABORT, 'Auditoria imutável'); END;
+CREATE TRIGGER audit_no_delete BEFORE DELETE ON audit_logs BEGIN SELECT RAISE(ABORT, 'Auditoria imutável'); END;
+PRAGMA user_version = 1;
