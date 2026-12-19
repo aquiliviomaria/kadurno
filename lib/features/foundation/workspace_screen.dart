@@ -8,8 +8,9 @@ import '../../app/theme.dart';
 import '../../app/providers.dart';
 import '../../core/database/database.dart';
 import 'editors.dart';
+import '../operations/operation_form.dart';
 import 'foundation_service.dart';
-import '../operations/home_alerts.dart';
+import '../modules/module_home.dart';
 
 class WorkspaceScreen extends ConsumerWidget {
   const WorkspaceScreen({super.key, required this.section});
@@ -22,7 +23,10 @@ class WorkspaceScreen extends ConsumerWidget {
       builder: (context, _) {
         if (!service.signedIn) return const SizedBox.shrink();
         return Scaffold(
+          drawer: const AppMenu(),
           appBar: AppBar(
+            leadingWidth: 56,
+            leading: const AppNavigationLeading(),
             title: section == 'home'
                 ? const Brand()
                 : Text(
@@ -38,7 +42,15 @@ class WorkspaceScreen extends ConsumerWidget {
             actions: [
               PopupMenuButton<String>(
                 tooltip: 'A minha conta',
-                icon: const Icon(Icons.account_circle_outlined),
+                icon: CircleAvatar(
+                  radius: 16,
+                  backgroundColor: const Color(0xFF367B68),
+                  foregroundColor: Colors.white,
+                  child: Text(
+                    service.currentUser!.name.characters.first.toUpperCase(),
+                    style: const TextStyle(fontSize: 16),
+                  ),
+                ),
                 onSelected: (_) => service.lock(),
                 itemBuilder: (_) => [
                   PopupMenuItem(
@@ -56,20 +68,37 @@ class WorkspaceScreen extends ConsumerWidget {
                 child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
-                    if (section == 'home') _Home(service),
+                    if (section == 'home') ModuleHome(service: service),
                     if (section == 'more') _More(service),
                     if (section == 'establishments') _Establishments(service),
                     if (section == 'users') _Users(service),
                     if (section == 'audit') _Audit(service),
-                    if (section == 'settings') SettingsForm(service: service),
+                    if (section == 'settings')
+                      ListTile(
+                        leading: const Icon(Icons.qr_code),
+                        title: const Text('Sincronizar dispositivos'),
+                        subtitle: const Text(
+                          'Wi-Fi ou hotspot · nos dois sentidos',
+                        ),
+                        onTap: () => context.push('/sync'),
+                      ),
+                    if (section == 'settings')
+                      SettingsForm(
+                        service: service,
+                        shopOnly:
+                            GoRouterState.of(context)
+                                .uri
+                                .queryParameters['module'] ==
+                            'shop',
+                      ),
                   ],
                 ),
               ),
             ),
           ),
-          bottomNavigationBar: PrimaryNavigation(
-            selected: section == 'home' ? '/home' : '/more',
-          ),
+          bottomNavigationBar: section == 'home'
+              ? null
+              : const PrimaryNavigation(selected: '/more'),
         );
       },
     );
@@ -93,146 +122,11 @@ class _PageTitle extends StatelessWidget {
   );
 }
 
-class _Home extends StatelessWidget {
-  const _Home(this.service);
-  final FoundationService service;
-  @override
-  Widget build(BuildContext context) {
-    final b = service.business!;
-    final tiles = <(String, String, String, IconData, Color)>[
-      if ((b.commercial || b.poultry) && service.can(Capability.inventory))
-        (
-          '/operations/stock',
-          'Compras',
-          'O que entrou na loja',
-          Icons.add_shopping_cart,
-          KadurnoTheme.blue,
-        ),
-      if (b.finance && service.can(Capability.finance)) ...[
-        (
-          '/operations/debts',
-          'Dívidas',
-          'Quem falta pagar',
-          Icons.account_balance_wallet_outlined,
-          KadurnoTheme.debt,
-        ),
-        (
-          '/operations/finance',
-          'Dinheiro',
-          'Entradas e gastos',
-          Icons.payments_outlined,
-          KadurnoTheme.success,
-        ),
-      ],
-      if (b.poultry && service.can(Capability.poultry))
-        (
-          '/operations/poultry',
-          'Frangos',
-          'Cuidar da criação',
-          Icons.egg_outlined,
-          KadurnoTheme.orange,
-        ),
-      if (service.can(Capability.reports))
-        (
-          '/operations/reports',
-          'Como vai o negócio?',
-          'Ver ganhos e gastos',
-          Icons.bar_chart_rounded,
-          KadurnoTheme.purple,
-        ),
-    ];
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(
-          'Olá, ${service.currentUser!.name.split(' ').first}',
-          style: Theme.of(context).textTheme.headlineMedium,
-        ),
-        const SizedBox(height: 4),
-        Text(b.name, style: Theme.of(context).textTheme.titleMedium),
-        if (service.establishments.where((e) => e.active).length > 1) ...[
-          const SizedBox(height: 16),
-          DropdownButtonFormField<String>(
-            key: ValueKey(service.selectedEstablishmentId),
-            initialValue: service.selectedEstablishmentId,
-            isExpanded: true,
-            decoration: const InputDecoration(labelText: 'Em que loja está?'),
-            items: [
-              for (final e in service.establishments.where((e) => e.active))
-                DropdownMenuItem(value: e.id, child: Text(e.name)),
-            ],
-            onChanged: (v) {
-              if (v != null) service.selectEstablishment(v);
-            },
-          ),
-        ],
-        const SizedBox(height: 20),
-        if (b.commercial && service.can(Capability.sales)) ...[
-          FilledButton.icon(
-            onPressed: () => context.go('/sales'),
-            icon: const Icon(Icons.shopping_bag_outlined),
-            label: const Text('Nova venda'),
-          ),
-          const SizedBox(height: 16),
-        ],
-        LayoutBuilder(
-          builder: (context, bounds) {
-            final single =
-                bounds.maxWidth < 330 ||
-                MediaQuery.textScalerOf(context).scale(14) > 20;
-            final width = single ? bounds.maxWidth : (bounds.maxWidth - 12) / 2;
-            return Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                for (final t in tiles)
-                  SizedBox(
-                    width: width,
-                    child: Card(
-                      color: t.$5.withValues(alpha: .09),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(18),
-                        onTap: () => context.push(t.$1),
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Icon(t.$4, color: t.$5, size: 30),
-                              const SizedBox(height: 12),
-                              Text(
-                                t.$2,
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(
-                                      color: t.$5,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(t.$3),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 16),
-        HomeAlerts(service: service),
-      ],
-    );
-  }
-}
-
 class _More extends StatelessWidget {
   const _More(this.s);
   final FoundationService s;
   @override
   Widget build(BuildContext context) {
-    final b = s.business!;
     Widget item(String path, String title, IconData icon, Color color) =>
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
@@ -252,54 +146,11 @@ class _More extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        heading('No dia a dia'),
-        item(
-          '/operations/contacts',
-          'Clientes e fornecedores',
-          Icons.people_outline,
-          KadurnoTheme.blue,
-        ),
-        if (b.commercial && s.can(Capability.sales))
-          item(
-            '/operations/sales_history',
-            'Vendas feitas',
-            Icons.receipt_long_outlined,
-            KadurnoTheme.success,
-          ),
-        if (b.commercial || b.poultry)
-          item(
-            '/pricing',
-            'Ajudar a escolher o preço',
-            Icons.calculate_outlined,
-            KadurnoTheme.purple,
-          ),
-        if (b.finance && s.can(Capability.finance))
-          item(
-            '/operations/cash',
-            'Dinheiro na gaveta',
-            Icons.account_balance_wallet_outlined,
-            KadurnoTheme.orange,
-          ),
-        if (b.poultry && s.can(Capability.poultry)) ...[
-          heading('Cuidar dos frangos'),
-          item(
-            '/operations/resources',
-            'Rações e medicamentos',
-            Icons.medication_outlined,
-            KadurnoTheme.orange,
-          ),
-          item(
-            '/operations/tasks',
-            'Cuidados e equipamentos',
-            Icons.checklist,
-            KadurnoTheme.orange,
-          ),
-        ],
         if (s.can(Capability.establishments) ||
             s.currentUser!.role == 'ADMIN' ||
             s.can(Capability.settings) ||
             s.can(Capability.audit))
-          heading('Organizar a aplicação'),
+          heading('Sistema'),
         if (s.can(Capability.establishments))
           item(
             '/establishments',
@@ -314,6 +165,7 @@ class _More extends StatelessWidget {
             Icons.group_outlined,
             KadurnoTheme.purple,
           ),
+          heading('Dados'),
           item(
             '/data',
             'Guardar ou trazer dados',
@@ -321,6 +173,18 @@ class _More extends StatelessWidget {
             KadurnoTheme.blue,
           ),
         ],
+        item(
+          '/sync',
+          'Sincronizar dispositivos',
+          Icons.sync,
+          KadurnoTheme.blue,
+        ),
+        item(
+          '/records',
+          'Registos e histórico',
+          Icons.manage_history,
+          KadurnoTheme.green,
+        ),
         if (s.can(Capability.audit))
           item('/audit', 'O que foi feito', Icons.history, KadurnoTheme.purple),
         if (s.can(Capability.settings))
@@ -350,7 +214,7 @@ class _Establishments extends StatelessWidget {
       Align(
         alignment: Alignment.centerLeft,
         child: FilledButton.icon(
-          onPressed: () => edit(context),
+          onPressed: service.isAdmin ? () => edit(context) : null,
           icon: const Icon(Icons.add),
           label: const Text('Adicionar loja'),
         ),
@@ -370,10 +234,33 @@ class _Establishments extends StatelessWidget {
               subtitle: Text(
                 '${e.location.isEmpty ? 'Sem localização' : e.location} · ${e.active ? 'Activo' : 'Inactivo'}',
               ),
-              trailing: IconButton(
-                tooltip: 'Editar ${e.name}',
-                icon: const Icon(Icons.edit_outlined),
-                onPressed: () => edit(context, e),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Editar ${e.name}',
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () => edit(context, e),
+                  ),
+                  if (service.isAdmin && e.active)
+                    IconButton(
+                      tooltip: 'Apagar / desactivar ${e.name}',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () => operationForm(
+                        context,
+                        'Apagar / desactivar loja',
+                        [const OperationField('reason', 'Motivo')],
+                        (v) => service.saveEstablishment(
+                          id: e.id,
+                          name: e.name,
+                          location: e.location,
+                          active: false,
+                          reason: v['reason']!,
+                        ),
+                        explanation: 'A loja deixa de estar activa. As vendas e o histórico são conservados.',
+                      ),
+                    ),
+                ],
               ),
             ),
           ),
@@ -436,10 +323,38 @@ class _Users extends StatelessWidget {
               subtitle: Text(
                 '${{'ADMIN': 'Responsável', 'MANAGER': 'Ajuda a gerir', 'SELLER': 'Faz vendas'}[u.role]} · ${u.active ? 'Pode entrar' : 'Acesso desligado'}',
               ),
-              trailing: IconButton(
-                tooltip: 'Editar ${u.name}',
-                icon: const Icon(Icons.edit_outlined),
-                onPressed: () => edit(context, u),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    tooltip: 'Editar ${u.name}',
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () => edit(context, u),
+                  ),
+                  if (u.active && u.id != service.currentUser!.id)
+                    IconButton(
+                      tooltip: 'Apagar / desactivar ${u.name}',
+                      icon: const Icon(Icons.delete_outline),
+                      onPressed: () => operationForm(
+                        context,
+                        'Apagar / desactivar utilizador',
+                        [const OperationField('reason', 'Motivo')],
+                        (v) async {
+                          final grants = await service.permissionsFor(u.id);
+                          await service.saveUser(
+                            id: u.id,
+                            name: u.name,
+                            username: u.username,
+                            role: u.role,
+                            active: false,
+                            grants: grants,
+                            reason: v['reason']!,
+                          );
+                        },
+                        explanation: 'O acesso fica desactivado. Os registos e a autoria ficam no histórico.',
+                      ),
+                    ),
+                ],
               ),
             ),
           ),

@@ -7,6 +7,7 @@ ProductInput importProductRow(
   Map<String, String> mapping,
   List<CatalogItem> existing, {
   int defaultMargin = 500,
+  Map<String, String> units = productUnits,
 }) {
   String cell(String key, [String fallback = '']) {
     final column = int.tryParse(mapping[key] ?? '');
@@ -26,7 +27,7 @@ ProductInput importProductRow(
   }
   final old = matches.firstOrNull;
   final unit = cell('unidade', old?.product.unit ?? 'unit');
-  if (!productUnits.containsKey(unit)) {
+  if (!units.containsKey(unit)) {
     throw const AppError('Unidade desconhecida.');
   }
   final active = cell('activo', old?.product.active == false ? '0' : '1');

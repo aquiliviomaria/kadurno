@@ -4,8 +4,9 @@ import 'package:go_router/go_router.dart';
 import '../foundation/foundation_service.dart';
 
 class HomeAlerts extends StatefulWidget {
-  const HomeAlerts({super.key, required this.service});
+  const HomeAlerts({super.key, required this.service, this.poultry = false});
   final FoundationService service;
+  final bool poultry;
   @override
   State<HomeAlerts> createState() => _HomeAlertsState();
 }
@@ -37,9 +38,13 @@ class _HomeAlertsState extends State<HomeAlerts> {
     final s = widget.service, alerts = <(String, String)>[];
     if (!s.signedIn) return alerts;
     final date = DateTime.now().toIso8601String().substring(0, 10);
-    if ((s.business!.commercial || s.business!.poultry) &&
+    if (!widget.poultry &&
+        s.business!.commercial &&
         s.can(Capability.inventory)) {
-      final stock = await s.stock(), meta = await s.records('product_meta');
+      final stock = await s.stock();
+      if (!mounted) return alerts;
+      final meta = await s.records('product_meta');
+      if (!mounted) return alerts;
       for (final p in stock) {
         final min =
             meta
@@ -63,7 +68,8 @@ class _HomeAlertsState extends State<HomeAlerts> {
         }
       }
     }
-    if (s.business!.finance && s.can(Capability.finance)) {
+    if (!mounted) return alerts;
+    if (!widget.poultry && s.business!.finance && s.can(Capability.finance)) {
       for (final debt in await s.records('debt')) {
         if (debt.number('paid') < debt.number('total') &&
             debt.text('due').isNotEmpty &&
@@ -74,13 +80,15 @@ class _HomeAlertsState extends State<HomeAlerts> {
           ));
         }
       }
+      if (!mounted) return alerts;
       for (final r in await s.records('recurring')) {
         if (r.text('due').compareTo(date) <= 0) {
           alerts.add(('Despesa a pagar: ${r.text('name')}', 'finance'));
         }
       }
     }
-    if (s.business!.poultry && s.can(Capability.poultry)) {
+    if (!mounted) return alerts;
+    if (widget.poultry && s.business!.poultry && s.can(Capability.poultry)) {
       for (final r in await s.records('task')) {
         if (r.data['done'] != true && r.text('due').compareTo(date) <= 0) {
           alerts.add(('${r.text('name')} · ${r.text('period')}', 'tasks'));

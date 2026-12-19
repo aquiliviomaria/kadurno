@@ -1,0 +1,42 @@
+{
+  "tool": "Built-in image_gen",
+  "date": "2026-12-15",
+  "assets": [
+    {
+      "file": "assets/illustrations/shop-hero.png",
+      "prompt": "Use case: illustration-story. Asset type: welcoming hero illustration for Kadurno mobile business app. Create a lush polished 3D storybook illustration of a small friendly neighbourhood grocery shop, forest-green doors and windows, warm cream walls, bright orange and cream striped awning, produce baskets, lush leafy trees on both sides and a little stone path, vivid sunlit grass. Straight-on three-quarter view, charming dimensional game art with beautiful warm light and soft rounded shapes. Wide landscape composition 3:2, shop centered in lower two-thirds, pale warm ivory sky. No people, no text, no logos, no UI. Rich saturated green and orange, inviting and lively. This is a production illustration to place in a mobile login page."
+    },
+    {
+      "file": "assets/illustrations/shop-icon.png",
+      "prompt": "Use case: stylized-concept. Asset type: production mobile app module icon. A single charming miniature grocery shop icon, orange and cream striped awning, forest green door, cream walls, tiny produce box. Front three quarter perspective. Beautiful polished 3D clay illustration, rounded dimensional forms, vivid saturated colours, soft studio lighting, crisp readable silhouette, high-end friendly mobile game icon. Centered single object fills 80 percent of square canvas, fully visible. No tile or border or backdrop, no words, no watermark. Truly transparent background."
+    },
+    {
+      "file": "assets/illustrations/chicken-icon.png",
+      "prompt": "Use case: stylized-concept. Asset type: production mobile app module icon. A single charming plump white hen icon, vivid red comb and wattle, golden yellow feet and beak, small raised wing, facing slightly right. Beautiful polished 3D clay illustration, rounded dimensional forms, vivid saturated colours, soft studio lighting, crisp readable silhouette, high-end friendly mobile game icon. Centered single object fills 80 percent of square canvas, fully visible. No tile or border or backdrop, no words, no watermark. Truly transparent background."
+    },
+    {
+      "file": "assets/illustrations/debt-icon.png",
+      "prompt": "Use case: stylized-concept. Asset type: production mobile app module icon. A single plump golden yellow money sack icon with a brown dollar symbol on the front, tied orange drawstring, a couple of shiny gold coins at its base. Beautiful polished 3D clay illustration, rounded dimensional forms, vivid saturated colours, soft studio lighting, crisp readable silhouette, high-end friendly mobile game icon. Centered single object fills 80 percent of square canvas, fully visible. No tile or border or backdrop, no words, no watermark. Truly transparent background."
+    },
+    {
+      "file": "assets/illustrations/calculator-icon.png",
+      "prompt": "Use case: stylized-concept. Asset type: production mobile app module icon. A single charming calculator icon, ivory rounded body, dark forest green screen and buttons, one orange button, slightly tilted frontal three quarter view. Beautiful polished 3D clay illustration, rounded dimensional forms, vivid saturated colours, soft studio lighting, crisp readable silhouette, high-end friendly mobile game icon. Centered single object fills 80 percent of square canvas, fully visible. No tile or border or backdrop, no words, no watermark. Truly transparent background."
+    },
+    {
+      "file": "assets/illustrations/poultry-hero.png",
+      "prompt": "Use case: illustration-story. Asset type: wide hero banner for poultry farming mobile app. Beautiful friendly polished 3D storybook illustration, three plump white hens with red combs and a golden chick in lush bright green grass, farm fence and leafy trees in soft focus behind them, warm sunlight. Wide 3:1 landscape composition. Chickens grouped in left two thirds, right third calm soft green meadow for UI overlay. Vivid saturated green and orange, soft dimensional feathers, charming but professional. No text, no logos, no UI."
+    },
+    {
+      "file": "assets/illustrations/rice-icon.png",
+      "prompt": "Use case: stylized-concept. Asset type: grocery category thumbnail for mobile business app. A generic unbranded upright bag of rice with warm orange packaging, green top seam, a clear little window with white rice grains and a small illustration of rice stalks. No text. Polished charming 3D illustration, vivid saturated colors, clean readable silhouette, studio lighting, centered fully visible with 8 percent padding, single object, no backdrop, truly transparent background, no brand names, no lettering, no watermark."
+    },
+    {
+      "file": "assets/illustrations/oil-icon.png",
+      "prompt": "Use case: stylized-concept. Asset type: grocery category thumbnail for mobile business app. A single generic unbranded transparent plastic bottle of golden sunflower cooking oil, red cap, cream and orange label with a sunflower illustration. No text. Polished charming 3D illustration, vivid saturated colors, clean readable silhouette, studio lighting, centered fully visible with 8 percent padding, single object, no backdrop, truly transparent background, no brand names, no lettering, no watermark."
+    },
+    {
+      "file": "assets/illustrations/basket-mark.png",
+      "prompt": "Use case: logo-brand. Asset type: Kadurno mobile app welcome logo symbol. A single elegant dark forest green grocery shopping basket with a simple ivory shopping cart line symbol on its front and a few bright lime green leaves and golden produce peeking over its rim. Rounded welcoming silhouette, subtly dimensional polished illustration, balanced compact square composition. Centered with generous clear margins, transparent background. No lettering, no words, no additional background, no watermark. Forest green #183B35, vivid leaf greens and soft golden accents, matching a warm friendly small business app."
+    }
+  ]
+}

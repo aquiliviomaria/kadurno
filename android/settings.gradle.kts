@@ -1,4 +1,9 @@
 pluginManagement {
+    // Resolve plugins and dependencies from cache for scripts/kadurno apk-offline.
+    if (System.getenv("KADURNO_OFFLINE") == "1") {
+        gradle.startParameter.isOffline = true
+    }
+
     val flutterSdkPath =
         run {
             val properties = java.util.Properties()

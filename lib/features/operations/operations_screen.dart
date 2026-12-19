@@ -1,7 +1,16 @@
+import '../products/product_thumbnail.dart';
+import '../modules/financial_overview.dart';
+import '../modules/flock_statistics.dart';
+import '../contacts/contacts_screen.dart' as contact_ui;
+import '../../core/errors/app_error.dart';
+
 import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/components.dart';
+import '../../app/motion.dart';
+import '../../app/illustrations.dart';
 import '../../app/navigation.dart';
 import '../../app/theme.dart';
 import '../../app/providers.dart';
@@ -11,7 +20,9 @@ import 'operation_form.dart';
 import '../data/receipt.dart';
 
 const operationTitles = {
-  'stock': 'Compras e quantidades',
+  'stock': 'Adicionar stock',
+  'movements': 'Movimentos de stock',
+  'purchases': 'Histórico de compras',
   'contacts': 'Clientes e fornecedores',
   'finance': 'Dinheiro e despesas',
   'debts': 'Dívidas',
@@ -23,6 +34,7 @@ const operationTitles = {
   'sales_history': 'Vendas registadas',
 };
 const flockKinds = {
+  'in': 'Entrada de aves',
   'count': 'Contagem antes da venda',
   'death': 'Frangos que morreram',
   'feed': 'Dar ração',
@@ -30,7 +42,7 @@ const flockKinds = {
   'cost': 'Outro custo do lote',
   'sale': 'Vender frangos',
   'other_out': 'Outras saídas',
-  'weight': 'Pesar alguns frangos',
+  'weight': 'Peso médio das aves',
   'close': 'Fechar lote',
 };
 const financeKinds = {
@@ -47,8 +59,14 @@ String signedMoney(int value, String currency) =>
 String today() => DateTime.now().toIso8601String().substring(0, 10);
 
 class OperationsScreen extends ConsumerStatefulWidget {
-  const OperationsScreen({super.key, required this.section});
-  final String section;
+  const OperationsScreen({
+    super.key,
+    required this.section,
+    this.type = '',
+    this.newFlock = false,
+  });
+  final bool newFlock;
+  final String section, type;
   @override
   ConsumerState<OperationsScreen> createState() => _OperationsScreenState();
 }
@@ -62,6 +80,7 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
   List<BusinessRecord> rows = [], contacts = [], extras = [], metadata = [];
   Json report = {};
   String filter = '';
+  String selectedPeriod = 'all';
   String debtFilter = 'all';
   DateTime? from, to;
   bool consolidated = false;
@@ -69,6 +88,16 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
   void initState() {
     super.initState();
     loading = load();
+    if (widget.section == 'poultry' && widget.newFlock) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        try {
+          await loading;
+        } catch (_) {
+          return;
+        }
+        if (mounted) await createFlock();
+      });
+    }
   }
 
   Future<void> load() async {
@@ -77,8 +106,20 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
       case 'stock':
         stocks = await service.stock();
         metadata = await service.records('product_meta');
+      case 'purchases':
+        rows = await service.records('purchase');
+        stocks = await service.stock();
+      case 'movements':
+        stocks = await service.stockMovements();
       case 'contacts':
-        rows = contacts;
+        rows = contacts
+            .where(
+              (r) =>
+                  widget.type.isEmpty ||
+                  r.text('type') == widget.type ||
+                  r.text('type') == 'both',
+            )
+            .toList();
       case 'finance':
         rows = await service.records('finance_entry');
         extras = [
@@ -91,23 +132,44 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
         rows = await service.records('cash_session');
       case 'poultry':
         rows = await service.records('flock');
-        extras = await service.records('resource');
+        extras = await service.resources();
       case 'resources':
-        rows = await service.records('resource');
-        stocks = await service.stock();
+        rows = (await service.resources())
+            .where((r) => widget.type.isEmpty || r.text('type') == widget.type)
+            .toList();
+        extras = await service.records('resource_stock');
       case 'tasks':
         rows = [
           ...await service.records('task'),
           ...await service.records('equipment'),
         ];
+        rows = rows
+            .where((r) => widget.type.isEmpty || r.kind == widget.type)
+            .toList();
       case 'reports':
         report = await service.report(
           from: from,
           to: to,
           allStores: consolidated,
+          module: 'shop',
         );
       case 'sales_history':
         rows = await service.records('sale');
+    }
+    if (from != null) {
+      rows = rows
+          .where(
+            (r) => !r.createdAt.isBefore(from!) && r.createdAt.isBefore(to!),
+          )
+          .toList();
+      if (widget.section == 'movements') {
+        stocks = stocks.where((r) {
+          final date = DateTime.fromMillisecondsSinceEpoch(
+            amount(r, 'created_at'),
+          );
+          return !date.isBefore(from!) && date.isBefore(to!);
+        }).toList();
+      }
     }
   }
 
@@ -145,12 +207,30 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
       explanation: explanation,
     )) {
       reload();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            backgroundColor: Theme.of(context).colorScheme.surface,
+            content: ActionMotion(
+              kind: widget.section == 'poultry' || widget.section == 'resources'
+                  ? 'flock'
+                  : 'purchase',
+              label: 'Registo guardado',
+            ),
+          ),
+        );
+      }
     }
   }
 
-  OperationField contactField({String initial = ''}) => OperationField(
+  OperationField contactField({
+    String initial = '',
+    String title = 'Pessoa (obrigatória se ficar dívida)',
+    bool advanced = false,
+  }) => OperationField(
     'contact',
-    'Pessoa (obrigatória se ficar dívida)',
+    title,
+    advanced: advanced,
     initial: initial,
     optional: true,
     options: {
@@ -174,85 +254,104 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
   String person(String id) =>
       contacts.where((c) => c.id == id).firstOrNull?.text('name') ??
       'Sem contacto';
-  Future<void> editContact([BusinessRecord? r]) => form(
-    r == null ? 'Novo contacto' : 'Editar contacto',
+  String purchaseProductName(BusinessRecord r) => label(
+    stocks.where((p) => p['id'] == r.text('product')).firstOrNull ?? {},
+    'name',
+  );
+  Future<void> editContact([BusinessRecord? r]) async {
+    if (await contact_ui.editContact(context, service, r)) reload();
+  }
+
+  Future<void> purchase(Json p) => form(
+    'Adicionar stock · ${p['name']}',
     [
-      OperationField('name', 'Nome', initial: r?.text('name') ?? ''),
+      const OperationField('qty', 'Quantidade adicionada', initial: '1'),
       OperationField(
-        'phone',
-        'Telefone (opcional)',
-        initial: r?.text('phone') ?? '',
-        optional: true,
-      ),
-      OperationField(
-        'type',
-        'Tipo',
-        initial: r?.text('type') ?? 'customer',
-        options: const {
-          'customer': 'Cliente',
-          'supplier': 'Fornecedor',
-          'both': 'Cliente e fornecedor',
+        'unit',
+        'Unidade',
+        initial: p['unit'] as String,
+        options: {
+          for (final u in service.units.where(
+            (u) =>
+                u.category ==
+                service.unitDefinition(p['unit'] as String).category,
+          ))
+            u.id: '${u.name} (${u.symbol})',
         },
       ),
-      OperationField(
-        'notes',
-        'Notas (opcional)',
-        initial: r?.text('notes') ?? '',
+      const OperationField(
+        'total',
+        'Custo total (MT)',
         optional: true,
+        hint: 'Em branco: usar o preço de compra registado.',
       ),
-    ],
-    (v) async {
-      await service.saveContact(
-        id: r?.id,
-        revision: r?.revision,
-        name: v['name']!,
-        phone: v['phone']!,
-        type: v['type']!,
-        notes: v['notes']!,
-      );
-    },
-  );
-  Future<void> purchase(Json p) => form(
-    'Comprar · ${p['name']}',
-    [
-      const OperationField('packs', 'Número de embalagens', initial: '1'),
-      OperationField(
-        'size',
-        'Quantidade por embalagem (${productUnits[p['unit']]})',
-        initial: '1',
-        hint: 'Exemplo: 2 sacos de 25 kg → 2 embalagens e 25 por embalagem.',
-      ),
-      const OperationField('total', 'Custo total da compra'),
       const OperationField(
         'paid',
-        'Valor pago agora',
-        hint: '0 se ficar tudo por pagar.',
+        'Valor pago agora (MT)',
+        optional: true,
+        hint: 'Em branco: pagamento total. Para crédito, escreva 0.',
       ),
-      contactField(),
+      const OperationField(
+        'packs',
+        'Número de embalagens',
+        initial: '1',
+        advanced: true,
+      ),
+      const OperationField(
+        'discount',
+        'Desconto da compra',
+        initial: '0',
+        advanced: true,
+      ),
+      const OperationField(
+        'transport',
+        'Transporte',
+        initial: '0',
+        advanced: true,
+      ),
+      contactField(
+        title: 'Fornecedor (obrigatório se ficar dívida)',
+        advanced: true,
+      ),
       dueField,
       methodField,
       const OperationField(
         'expires',
         'Validade (opcional)',
         optional: true,
+        advanced: true,
         hint: 'AAAA-MM-DD',
       ),
       const OperationField(
         'batch',
         'Código do lote na embalagem (opcional)',
         optional: true,
+        advanced: true,
       ),
     ],
     (v) async {
-      final count = int.parse(v['packs']!);
-      if (count <= 0) {
-        throw const FormatException('Número de embalagens inválido.');
+      final count = int.tryParse(v['packs']!);
+      if (count == null || count <= 0) {
+        throw const AppError(
+          'O número de embalagens deve ser um inteiro positivo.',
+        );
       }
+      final qty = convertMeasure(
+        quantity(v['qty']!) * count,
+        service.unitDefinition(v['unit']!),
+        service.unitDefinition(p['unit'] as String),
+      );
+      final total = v['total']!.isEmpty
+          ? proportional(amount(p, 'cost_minor'), qty, 1000)
+          : cash(v, 'total');
+      final acquisition = total - cash(v, 'discount') + cash(v, 'transport');
       await service.purchase(
         productId: p['id'] as String,
-        quantity: quantity(v['size']!) * count,
-        total: cash(v, 'total'),
-        paid: cash(v, 'paid'),
+        quantity: qty,
+        total: total,
+        discount: cash(v, 'discount'),
+        transport: cash(v, 'transport'),
+        paid: v['paid']!.isEmpty ? acquisition : cash(v, 'paid'),
         supplier: v['contact']!,
         due: v['due']!,
         method: v['method']!,
@@ -352,12 +451,15 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
           'Notas / instruções (opcional)',
           initial: r?.text('notes') ?? '',
           optional: true,
+          advanced: true,
         ),
         if (kind == 'resource') ...[
           OperationField(
             'type',
             'Tipo',
-            initial: r?.text('type') ?? 'feed',
+            initial:
+                r?.text('type') ??
+                (widget.type == 'treatment' ? 'treatment' : 'feed'),
             options: const {'feed': 'Ração', 'treatment': 'Medicamento'},
           ),
           OperationField(
@@ -365,15 +467,60 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
             'Marca (opcional)',
             initial: r?.text('brand') ?? '',
             optional: true,
+            advanced: true,
           ),
           OperationField(
-            'product',
-            'Produto guardado',
-            initial: r?.text('product') ?? '',
+            'manufacturer',
+            'Fabricante (opcional)',
+            initial: r?.text('manufacturer') ?? '',
+            optional: true,
+            advanced: true,
+          ),
+          OperationField(
+            'presentation',
+            'Embalagem (opcional)',
+            initial: r?.text('presentation') ?? '',
+            optional: true,
+            advanced: true,
+            hint: 'Exemplo: saco de 25 kg ou frasco de 100 ml.',
+          ),
+          OperationField(
+            'quantity',
+            'Quantidade por embalagem (opcional)',
+            initial: r?.text('quantity') ?? '',
+            optional: true,
+            advanced: true,
+          ),
+          OperationField(
+            'price',
+            'Preço de referência',
+            initial: Money(r?.number('price') ?? 0).format('').trim(),
+          ),
+          OperationField(
+            'supplier',
+            'Fornecedor (opcional)',
+            initial: r?.text('supplier') ?? '',
+            optional: true,
+            advanced: true,
             options: {
-              '': 'Seleccione o produto',
-              for (final p in stocks) p['id'] as String: p['name'] as String,
+              '': 'Sem fornecedor',
+              for (final c in contacts) c.id: c.text('name'),
             },
+          ),
+          OperationField(
+            'photo',
+            'Fotografia',
+            initial: r?.text('photo') ?? '',
+            optional: true,
+            advanced: true,
+          ),
+          OperationField(
+            'unit',
+            'Unidade de registo',
+            initial: r?.text('unit').isNotEmpty == true
+                ? r!.text('unit')
+                : 'kg',
+            options: service.unitLabels,
           ),
         ],
         if (kind == 'equipment')
@@ -417,6 +564,7 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
           {
             ...r?.data ?? {},
             ...v,
+            if (kind == 'resource') 'price': cash(v, 'price'),
             if (kind == 'equipment') 'count': int.parse(v['count']!),
             if (kind == 'recurring') 'value': cash(v, 'value'),
             if (kind == 'task' || kind == 'recurring')
@@ -427,15 +575,58 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
         );
       },
       explanation: kind == 'resource'
-          ? 'Adicione o produto em Produtos e registe a compra em Compras. Depois pode usá-lo na criação de frangos.'
+          ? 'Este recurso tem stock próprio na criação. Depois de guardar, use Adicionar stock.'
           : null,
     );
   }
+
+  Future<void> resourcePurchase(BusinessRecord r) => form(
+    'Stock avícola · ${r.text('name')}',
+    [
+      const OperationField('qty', 'Quantidade adicionada', initial: '1'),
+      OperationField(
+        'unit',
+        'Unidade',
+        initial: r.text('unit').isEmpty ? 'kg' : r.text('unit'),
+        options: {
+          for (final u in service.units.where(
+            (u) =>
+                u.category ==
+                service
+                    .unitDefinition(
+                      r.text('unit').isEmpty ? 'kg' : r.text('unit'),
+                    )
+                    .category,
+          ))
+            u.id: u.name,
+        },
+      ),
+      const OperationField('total', 'Custo total (MT)'),
+      methodField,
+    ],
+    (v) async {
+      await service.purchaseResource(
+        resource: r.id,
+        quantity: quantity(v['qty']!),
+        unit: v['unit']!,
+        total: cash(v, 'total'),
+        method: v['method']!,
+      );
+    },
+  );
+
+  Future<void> addPhoto(BusinessRecord r) =>
+      form('Fotografia · ${r.text('name')}', [
+        const OperationField('photo', 'Fotografia'),
+        const OperationField('note', 'Observação', optional: true),
+      ], (v) => service.addFlockPhoto(r.id, v['photo']!, note: v['note']!));
 
   Future<void> createFlock() => form(
     'Novo lote de frangos',
     [
       const OperationField('name', 'Nome do lote'),
+      const OperationField('photo', 'Fotografia', optional: true),
+      const OperationField('notes', 'Observações (opcional)', optional: true),
       const OperationField('birds', 'Número inicial de pintos'),
       const OperationField('cost', 'Custo total dos pintos'),
       const OperationField(
@@ -448,7 +639,10 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
       dueField,
       OperationField('start', 'Data de entrada', initial: today()),
       const OperationField('breed', 'Raça / origem (opcional)', optional: true),
-      contactField(),
+      contactField(
+        title: 'Fornecedor (obrigatório se ficar dívida)',
+        advanced: true,
+      ),
     ],
     (v) async {
       await service.createFlock(
@@ -460,6 +654,8 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
         due: v['due']!,
         start: v['start']!,
         breed: v['breed']!,
+        photo: v['photo']!,
+        notes: v['notes']!,
         supplier: v['contact']!,
       );
     },
@@ -467,14 +663,15 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
   Future<void> flockAction(BusinessRecord r, String kind) => form(
     '${flockKinds[kind]} · ${r.text('name')}',
     [
-      if (['death', 'sale', 'other_out', 'count'].contains(kind))
+      if (['in', 'death', 'sale', 'other_out', 'count'].contains(kind))
         OperationField(
           'count',
           'Número de aves',
           initial: kind == 'count' ? '${r.number('alive')}' : '',
         ),
-      if (kind == 'sale' || kind == 'cost')
+      if (kind == 'in' || kind == 'sale' || kind == 'cost')
         const OperationField('value', 'Valor total'),
+      if (kind == 'in' || kind == 'cost') methodField,
       if (kind == 'sale') ...[
         const OperationField('paid', 'Valor recebido agora'),
         methodField,
@@ -489,14 +686,21 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
           options: {
             '': 'Seleccione',
             for (final e in extras.where((e) => e.text('type') == kind))
-              e.id: '${e.text('name')} · ${e.text('brand')}',
+              e.id: '${e.text('name')} · ${e.text('unit')}',
           },
         ),
         const OperationField('qty', 'Quantidade usada'),
       ],
-      if (kind == 'weight') const OperationField('qty', 'Peso da amostra (kg)'),
+      if (kind == 'weight')
+        const OperationField('qty', 'Peso médio por ave (kg)'),
       OperationField('date', 'Data do acontecimento', initial: today()),
-      const OperationField('note', 'Observações (opcional)', optional: true),
+      OperationField(
+        'note',
+        ['in', 'other_out'].contains(kind)
+            ? 'Motivo'
+            : 'Observações (opcional)',
+        optional: !['in', 'other_out'].contains(kind),
+      ),
     ],
     (v) async {
       await service.flockEvent(
@@ -522,21 +726,42 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
     final events = (await service.records('flock_event'))
         .where((e) => e.text('flock') == flock.id)
         .toList();
+    final photos = (await service.records('flock_photo'))
+        .where((p) => p.text('flock') == flock.id)
+        .toList();
     if (!mounted) return;
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
+        icon: const DialogEmblem(
+          Icons.history_rounded,
+          color: Color(0xFF168A57),
+        ),
         title: Text('Histórico · ${flock.text('name')}'),
         content: SizedBox(
           width: 560,
           child: ListView(
             shrinkWrap: true,
             children: [
+              if (flock.text('photo').isNotEmpty)
+                ProductThumbnail(
+                  photo: flock.text('photo'),
+                  name: flock.text('name'),
+                  size: 200,
+                ),
+              for (final p in photos) ...[
+                ProductThumbnail(
+                  photo: p.text('photo'),
+                  name: flock.text('name'),
+                  size: 200,
+                ),
+                Text('${p.text('date')} · ${p.text('note')}'),
+              ],
               for (final e in events)
                 ListTile(
                   title: Text(flockKinds[e.text('kind')] ?? e.text('kind')),
                   subtitle: Text(
-                    '${e.text('date')} · ${e.number('count')} aves · ${quantityText(e.number('quantity'))}\n${e.text('note')}\nCusto: ${money(e.number('cost'))} · Valor: ${money(e.number('value'))}',
+                    '${e.text('date')} · ${e.text('user')} · ${e.number('count')} aves · ${quantityText(e.number('quantity'))}\n${e.text('note')}\nCusto: ${money(e.number('cost'))} · Valor: ${money(e.number('value'))}',
                   ),
                 ),
             ],
@@ -581,6 +806,7 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
             'no': 'Não pode ser vendido novamente',
           },
         ),
+        methodField,
       ],
       (v) async {
         await service.returnSale(
@@ -589,9 +815,10 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
           quantity(v['qty']!),
           v['reason']!,
           restock: v['restock'] == 'yes',
+          refundMethod: v['method'],
         );
       },
-      explanation: 'A devolução abate primeiro a dívida ainda por pagar. O restante é reembolsado na forma de pagamento da venda.',
+      explanation: 'A devolução abate primeiro a dívida ainda por pagar. Escolha o meio pelo qual devolveu o restante.',
     );
   }
 
@@ -605,6 +832,12 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
     label: Text(title),
   );
   List<Widget> get actions => switch (widget.section) {
+    'stock' || 'purchases' => [
+      button('Registo em massa', () async {
+        await context.push('/shop/stock-intake');
+        if (mounted && service.signedIn) reload();
+      }, icon: Icons.qr_code_scanner),
+    ],
     'contacts' => [button('Novo contacto', () => editContact())],
     'finance' => [
       button('Movimento', finance),
@@ -658,6 +891,7 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
     String subtitle, {
     List<Widget> actions = const [],
     Widget? details,
+    Widget? leading,
     IconData icon = Icons.receipt_long_outlined,
     Color? color,
     String? status,
@@ -670,7 +904,7 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
         children: [
           ListTile(
             contentPadding: EdgeInsets.zero,
-            leading: Icon(icon, color: color),
+            leading: leading ?? Icon(icon, color: color),
             title: Text(title),
             subtitle: Text(subtitle),
           ),
@@ -690,6 +924,19 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
     ),
   );
   List<Widget> content() {
+    if (widget.section == 'movements') {
+      return [
+        if (stocks.isEmpty) const Text('Ainda não há movimentos de stock.'),
+        for (final r in stocks.where(
+          (r) => label(r, 'name').toLowerCase().contains(filter),
+        ))
+          row(
+            label(r, 'name'),
+            '${quantityText(amount(r, 'quantity'))} ${label(r, 'unit')} · ${label(r, 'kind')}\n${DateTime.fromMillisecondsSinceEpoch(amount(r, 'created_at')).toLocal()} · ${label(r, 'author')}',
+            icon: Icons.swap_vert,
+          ),
+      ];
+    }
     if (widget.section == 'stock') {
       return [
         const Text(
@@ -700,8 +947,18 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
         ))
           row(
             label(p, 'name'),
-            '${quantityText(amount(p, 'quantity'))} ${productUnits[p['unit']]} · Valor dos produtos: ${money(amount(p, 'value_minor'))}',
+            '${quantityText(amount(p, 'quantity'))} ${service.unitLabels[p['unit']] ?? p['unit']} · Valor dos produtos: ${money(amount(p, 'value_minor'))}',
             icon: Icons.inventory_2_outlined,
+            leading: ProductThumbnail(
+              name: label(p, 'name'),
+              category: label(p, 'category'),
+              photo:
+                  metadata
+                      .where((r) => r.text('product') == p['id'])
+                      .firstOrNull
+                      ?.text('photo') ??
+                  '',
+            ),
             details: Builder(
               builder: (_) {
                 final min =
@@ -737,67 +994,7 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
       ];
     }
     if (widget.section == 'reports') {
-      return [
-        Text(
-          from == null
-              ? 'Todas as operações'
-              : '${from!.toString().substring(0, 10)} a ${to!.subtract(const Duration(days: 1)).toString().substring(0, 10)}',
-        ),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            for (final entry in {
-              'revenue': 'Receitas',
-              'cogs': 'Custo do vendido',
-              'expense': 'Despesas e perdas',
-              'profit': 'Lucro / prejuízo',
-              'cash': 'Entradas menos saídas',
-              'receive': 'Por receber agora',
-              'pay': 'Por pagar agora',
-              'stockValue': 'Produtos disponíveis',
-            }.entries)
-              SizedBox(
-                width: 240,
-                child: row(
-                  entry.value,
-                  money(amount(report, entry.key)),
-                  color:
-                      const [
-                        'expense',
-                        'cogs',
-                        'receive',
-                        'pay',
-                      ].contains(entry.key)
-                      ? (amount(report, entry.key) == 0
-                            ? KadurnoTheme.success
-                            : KadurnoTheme.debt)
-                      : amount(report, entry.key) < 0
-                      ? KadurnoTheme.debt
-                      : KadurnoTheme.success,
-                ),
-              ),
-          ],
-        ),
-        const Text(
-          'Lucro é o que sobra das vendas depois do custo dos produtos e dos gastos. Os produtos disponíveis e as dívidas mostram os valores de hoje.',
-        ),
-        for (final p in (report['products'] as List? ?? []))
-          row(
-            'Mais vendidos · ${p['name']}',
-            '${quantityText(amount(p as Json, 'quantity'))} ${productUnits[p['unit']]} · ${money(amount(p, 'revenue'))}',
-          ),
-        for (final u in (report['users'] as List? ?? []))
-          row(
-            'Vendas por pessoa · ${u['name']}',
-            money(amount(u as Json, 'revenue')),
-          ),
-        for (final m in (report['months'] as List? ?? []))
-          row(
-            label(m as Json, 'month'),
-            'Receitas: ${money(amount(m, 'revenue'))} · Resultado: ${money(amount(m, 'revenue') - amount(m, 'cogs') - amount(m, 'expense'))}',
-          ),
-      ];
+      return [FinancialReportView(report: report, format: money, end: to)];
     }
     final visible = rows.where(
       (r) =>
@@ -806,11 +1003,11 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
               (debtFilter == 'paid'
                   ? r.number('paid') >= r.number('total')
                   : r.number('paid') < r.number('total'))) &&
-          '${r.text('name')} ${r.text('description')} ${person(r.text('contact'))}'
+          '${r.text('name')} ${r.text('description')} ${person(r.text('contact'))} ${widget.section == 'purchases' ? person(r.text('supplier')) : ''} ${widget.section == 'purchases' ? purchaseProductName(r) : ''}'
               .toLowerCase()
               .contains(filter),
     );
-    return [
+    final items = <Widget>[
       if (visible.isEmpty)
         const Padding(
           padding: EdgeInsets.all(24),
@@ -818,6 +1015,14 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
         ),
       for (final r in visible)
         switch (widget.section) {
+          'purchases' => row(
+            stocks
+                        .where((p) => p['id'] == r.text('product'))
+                        .firstOrNull?['name']
+                    as String? ??
+                'Produto',
+            '${person(r.text('supplier'))} · ${r.createdAt.toLocal().toString().substring(0, 10)}\n${quantityText(r.number('quantity'))} · Total ${money(r.number('total'))} · Pago ${money(r.number('paid'))}\nCusto por unidade: ${money(r.data.containsKey('unitCost') ? r.number('unitCost') : proportional(r.number('total'), 1000, r.number('quantity')))} · Transporte: ${money(r.number('transport'))} · Desconto: ${money(r.number('discount'))}',
+          ),
           'contacts' => row(
             r.text('name'),
             '${r.text('phone')}\n${r.text('notes')}',
@@ -915,35 +1120,64 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
                 ),
             ],
           ),
-          'poultry' => row(
-            r.text('name'),
-            '${r.number('alive')} aves · ${r.number('dead')} mortes · ${r.number('sold')} vendidas\nCusto acumulado: ${money(r.number('cost'))} · Vendas: ${money(r.number('revenue'))}\nResultado realizado: ${money(r.number('revenue') - r.number('cost') + r.number('value'))}\n${r.data['closed'] == true ? 'Lote fechado' : 'Em criação desde ${r.text('start')}'}',
-            icon: Icons.egg_outlined,
-            actions: [
-              button(
-                'Histórico',
-                () => attempt(() => history(r)),
-                icon: Icons.history,
-              ),
-              if (r.data['closed'] != true)
-                PopupMenuButton<String>(
-                  onSelected: (v) => flockAction(r, v),
-                  itemBuilder: (_) => [
-                    for (final e in flockKinds.entries)
-                      PopupMenuItem(value: e.key, child: Text(e.value)),
-                  ],
-                  child: const Padding(
-                    padding: EdgeInsets.all(12),
-                    child: Text('Registar acontecimento ▾'),
+          'poultry' => Column(
+            children: [
+              Card(
+                child: ListTile(
+                  contentPadding: const EdgeInsets.all(16),
+                  onTap: () async {
+                    await context.push('/poultry/lot/${r.id}');
+                    if (mounted) reload();
+                  },
+                  leading: r.text('photo').isEmpty
+                      ? const IllustratedIcon('chicken', size: 58)
+                      : ProductThumbnail(
+                          photo: r.text('photo'),
+                          category: 'Frango',
+                        ),
+                  title: Text(
+                    r.text('name'),
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: Text(
+                    r.isClosedFlock ? 'Lote fechado' : 'Em criação',
+                  ),
+                  trailing: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: 'Adicionar fotografia',
+                        onPressed: () => addPhoto(r),
+                        icon: const Icon(Icons.add_a_photo_outlined),
+                      ),
+                      const Icon(Icons.chevron_right),
+                    ],
                   ),
                 ),
+              ),
+              FlockStatistics(
+                flock: r,
+                events: const [],
+                currency: currency,
+                compact: true,
+              ),
             ],
           ),
           'resources' => row(
             r.text('name'),
-            '${r.text('type') == 'feed' ? 'Ração' : 'Medicamento'} · ${r.text('brand')}\n${r.text('notes')}',
+            '${r.text('type') == 'feed' ? 'Ração' : 'Medicamento'} · ${r.text('brand')}\nDisponível: ${quantityText(extras.where((b) => b.text('resource') == r.id).firstOrNull?.number('quantity') ?? 0)} ${service.unitDefinition(r.text('unit').isEmpty ? 'kg' : r.text('unit')).symbol}\n${r.text('notes')}',
+            leading: ProductThumbnail(
+              photo: r.text('photo'),
+              name: r.text('name'),
+              category: r.text('type') == 'feed' ? 'Ração' : 'Medicamento',
+            ),
             actions: [
               button('Editar', () => reusable('resource', r), icon: Icons.edit),
+              button(
+                'Adicionar stock',
+                () => resourcePurchase(r),
+                icon: Icons.add_box_outlined,
+              ),
             ],
           ),
           'tasks' => row(
@@ -979,7 +1213,7 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
                 () => attempt(() => exportSaleReceipt(service, r)),
                 icon: Icons.picture_as_pdf,
               ),
-              if (service.can(Capability.finance))
+              if (service.isAdmin)
                 button('Devolução', () => saleReturn(r), icon: Icons.undo),
             ],
           ),
@@ -1016,12 +1250,80 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
           ),
       ],
     ];
+    if (widget.section == 'finance') {
+      return [
+        FinanceOverview(records: rows, format: money),
+        ExpansionTile(
+          title: Text('Registos e despesas (${visible.length})'),
+          leading: const MotionIllustration(
+            child: Icon(Icons.receipt_long, color: KadurnoTheme.orange),
+          ),
+          children: items,
+        ),
+      ];
+    }
+    return items;
   }
 
+  Widget periodFilters() => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    child: Row(
+      children: [
+        for (final e in const {
+          'all': 'Tudo',
+          'today': 'Hoje',
+          'week': 'Semana',
+          'month': 'Mês',
+          'custom': 'Personalizado',
+        }.entries)
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: ChoiceChip(
+              label: Text(e.value),
+              selected: selectedPeriod == e.key,
+              onSelected: (_) async {
+                final now = DateTime.now(),
+                    today = DateTime(
+                      DateTime.now().year,
+                      DateTime.now().month,
+                      DateTime.now().day,
+                    );
+                if (e.key == 'custom') {
+                  final range = await showDateRangePicker(
+                    context: context,
+                    firstDate: DateTime(2000),
+                    lastDate: now.add(const Duration(days: 1)),
+                  );
+                  if (range == null || !mounted) return;
+                  from = range.start;
+                  to = range.end.add(const Duration(days: 1));
+                } else {
+                  from = switch (e.key) {
+                    'today' => today,
+                    'week' => today.subtract(const Duration(days: 6)),
+                    'month' => DateTime(now.year, now.month),
+                    _ => null,
+                  };
+                  to = from == null ? null : today.add(const Duration(days: 1));
+                }
+                selectedPeriod = e.key;
+                reload();
+              },
+            ),
+          ),
+      ],
+    ),
+  );
   @override
   Widget build(BuildContext context) => Scaffold(
-    bottomNavigationBar: const PrimaryNavigation(selected: '/more'),
+    drawer: const AppMenu(),
+    bottomNavigationBar: PrimaryNavigation(
+      selected:
+          '/operations/${widget.section}${widget.type.isEmpty ? '' : '?type=${widget.type}'}',
+    ),
     appBar: AppBar(
+      leadingWidth: 56,
+      leading: const AppNavigationLeading(),
       title: Text(operationTitles[widget.section] ?? widget.section),
       actions: [
         IconButton(
@@ -1039,7 +1341,7 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
             future: loading,
             builder: (context, snapshot) {
               if (snapshot.connectionState != ConnectionState.done) {
-                return const Center(child: CircularProgressIndicator());
+                return const ContentSkeleton();
               }
               if (snapshot.hasError) {
                 return Center(child: Text(friendlyError(snapshot.error!)));
@@ -1092,6 +1394,16 @@ class _OperationsScreenState extends ConsumerState<OperationsScreen> {
                         ],
                       ),
                     ),
+                  if ([
+                    'reports',
+                    'sales_history',
+                    'purchases',
+                    'finance',
+                    'movements',
+                  ].contains(widget.section)) ...[
+                    periodFilters(),
+                    const SizedBox(height: 16),
+                  ],
                   ...content(),
                 ],
               );

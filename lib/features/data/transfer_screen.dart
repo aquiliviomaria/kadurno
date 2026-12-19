@@ -1,3 +1,5 @@
+import '../../app/navigation.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:qr_flutter/qr_flutter.dart';
@@ -97,6 +99,10 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
             context: context,
             barrierDismissible: false,
             builder: (c) => AlertDialog(
+              icon: const DialogEmblem(
+                Icons.devices_rounded,
+                color: Color(0xFF3478F6),
+              ),
               title: const Text('Autorizar envio?'),
               content: Text(
                 'O dispositivo $ip pediu a cópia deste negócio. Confirme que é o dispositivo pretendido.',
@@ -129,7 +135,12 @@ class _TransferScreenState extends ConsumerState<TransferScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Partilhar o negócio')),
+    drawer: service.signedIn ? const AppMenu() : null,
+    appBar: AppBar(
+      leadingWidth: service.signedIn ? (56) : null,
+      leading: service.signedIn ? const AppNavigationLeading() : null,
+      title: const Text('Partilhar o negócio'),
+    ),
     body: SafeArea(
       child: Center(
         child: ConstrainedBox(

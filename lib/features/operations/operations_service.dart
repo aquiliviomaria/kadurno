@@ -59,6 +59,8 @@ class BusinessRecord {
   final DateTime createdAt;
   int number(String key) => amount(data, key);
   String text(String key) => label(data, key);
+  bool get isClosedFlock =>
+      kind == 'flock' && (data['closed'] == true || number('alive') == 0);
 }
 
 class SaleLine {
@@ -66,6 +68,12 @@ class SaleLine {
   final String productId;
   final int quantity;
   final int? unitPrice;
+}
+
+class SalePayment {
+  const SalePayment(this.method, this.amount);
+  final String method;
+  final int amount;
 }
 
 const paymentMethods = {
@@ -172,6 +180,9 @@ extension BusinessOperations on FoundationService {
         [id],
       );
       if (existing.isNotEmpty) old = BusinessRecord.from(existing.single);
+      if (old?.data['deleted'] == true) {
+        throw const AppError('Este registo foi apagado.');
+      }
       if (old != null &&
           (old.kind != kind ||
               (revision != null && old.revision != revision))) {
@@ -230,18 +241,22 @@ extension BusinessOperations on FoundationService {
             .map(BusinessRecord.from)
             .where(
               (r) =>
-                  allStores ||
-                  r.storeId == null ||
-                  r.storeId == selectedEstablishmentId,
+                  r.data['deleted'] != true &&
+                  (allStores ||
+                      r.storeId == null ||
+                      r.storeId == selectedEstablishmentId),
             )
             .toList();
       });
   Capability? _readPermission(String kind) => switch (kind) {
-    'contact' || 'product_meta' || 'settings' => null,
+    'contact' || 'product_meta' || 'settings' || 'pricing_calculation' => null,
     'sale' => Capability.sales,
-    'purchase' || 'adjustment' => Capability.inventory,
+    'purchase' || 'adjustment' || 'stock_intake' => Capability.inventory,
     'flock' ||
     'flock_event' ||
+    'flock_photo' ||
+    'resource_stock' ||
+    'resource_purchase' ||
     'resource' ||
     'task' ||
     'equipment' => Capability.poultry,
@@ -255,16 +270,26 @@ extension BusinessOperations on FoundationService {
     String phone = '',
     String type = 'customer',
     String notes = '',
+    String? alternatePhone,
+    String? address,
   }) => _operation(null, (actor, store) async {
-    if (!['customer', 'supplier', 'both'].contains(type)) {
+    if (!['customer', 'supplier', 'both', 'other'].contains(type)) {
       throw const AppError('Tipo inválido.');
+    }
+    final existing = id == null ? null : await _recordById(id, 'contact');
+    if (existing?.data['deleted'] == true) {
+      throw const AppError('O contacto foi apagado.');
     }
     return _put(
       actor,
       'contact',
       {
         'name': FoundationService.requiredText(name, 'Nome'),
-        'phone': phone.trim(),
+        'phone': normalizePhone(phone),
+        'alternatePhone': alternatePhone == null
+            ? existing?.text('alternatePhone') ?? ''
+            : normalizePhone(alternatePhone),
+        'address': address?.trim() ?? existing?.text('address') ?? '',
         'type': type,
         'notes': notes.trim(),
       },
@@ -286,7 +311,15 @@ extension BusinessOperations on FoundationService {
         photo.length > 4000000) {
       throw const AppError('Dados do produto inválidos.');
     }
+    final oldMeta = await _rows(
+      "SELECT data FROM business_records WHERE id=?",
+      ['meta:$productId'],
+    );
     await _put(actor, 'product_meta', {
+      if (oldMeta.isNotEmpty)
+        ...Map<String, dynamic>.from(
+          jsonDecode(oldMeta.single['data'] as String) as Map,
+        ),
       'product': productId,
       'minimum': minimum,
       'photo': photo,
@@ -309,18 +342,39 @@ extension BusinessOperations on FoundationService {
             ))
             .getSingleOrNull();
     if (p == null) throw const AppError('Produto não encontrado.');
-    return p;
+    final meta = await _rows("SELECT data FROM business_records WHERE id=?", [
+      'meta:$id',
+    ]);
+    final unit = meta.isEmpty
+        ? ''
+        : label(
+            Map<String, dynamic>.from(
+              jsonDecode(meta.single['data'] as String) as Map,
+            ),
+            'unit',
+          );
+    return unit.isEmpty ? p : p.copyWith(unit: unit);
   }
 
   Future<List<Json>> stock() => _serial(() async {
     await _require(null);
     return _rows(
-      '''SELECT p.id, p.name, p.unit, p.active, p.price_minor, p.cost_minor,
+      '''SELECT p.id, p.name, (SELECT c.name FROM product_categories c WHERE c.id=p.category_id) AS category, COALESCE((SELECT json_extract(m.data,'\$.unit') FROM business_records m WHERE m.id='meta:'||p.id),p.unit) AS unit, p.active, p.price_minor, p.cost_minor,
       COALESCE(s.quantity,0) AS quantity, COALESCE(s.value_minor,0) AS value_minor,
       (SELECT MIN(expires) FROM stock_batches b WHERE b.product_id=p.id AND b.store_id=? AND b.remaining>0) AS expires
       FROM products p LEFT JOIN stock_balances s ON s.product_id=p.id AND s.store_id=?
       WHERE p.business_id=? ORDER BY p.name''',
       [await _store(), await _store(), business!.id],
+    );
+  });
+  Future<List<Json>> stockMovements() => _serial(() async {
+    await _require(Capability.inventory);
+    return _rows(
+      """SELECT m.*, p.name, COALESCE(json_extract(meta.data,'\$.unit'),p.unit) AS unit, a.name AS author
+      FROM stock_movements m JOIN products p ON p.id=m.product_id JOIN accounts a ON a.id=m.user_id
+      LEFT JOIN business_records meta ON meta.id='meta:'||p.id
+      WHERE m.store_id=? AND p.business_id=? ORDER BY m.created_at DESC""",
+      [await _store(), business!.id],
     );
   });
   Future<Json> _balance(String product, String store) async {
@@ -443,10 +497,36 @@ extension BusinessOperations on FoundationService {
     for (final v in [cash, revenue, cogs, expense]) {
       Money(v.abs());
     }
-    final sessions = await _rows(
-      "SELECT id FROM business_records WHERE kind='cash_session' AND store_id=? AND json_extract(data,'\$.closed')=0",
-      [store],
-    );
+    var poultry = [
+      'chicks',
+      'flock_cost',
+      'flock_sale',
+      'death',
+      'other_out',
+      'flock_in',
+      'resource_purchase',
+    ].contains(kind);
+    if (kind == 'debt_payment') {
+      final payment = await _recordById(record, 'debt_payment');
+      final debt = await _recordById(payment.text('debt'), 'debt');
+      final sources = await _rows(
+        'SELECT kind FROM business_records WHERE id=?',
+        [debt.text('source')],
+      );
+      poultry =
+          debt.text('origin') == 'poultry' ||
+          [
+            'flock',
+            'flock_event',
+            'resource_purchase',
+          ].contains(sources.firstOrNull?['kind']);
+    }
+    final sessions = poultry
+        ? <Json>[]
+        : await _rows(
+            "SELECT id FROM business_records WHERE kind='cash_session' AND store_id=? AND json_extract(data,'\$.closed')=0",
+            [store],
+          );
     await _exec(
       'INSERT INTO business_ledger(id,store_id,record_id,user_id,kind,method,cash_minor,revenue_minor,cogs_minor,expense_minor,session_id,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',
       [
@@ -509,22 +589,69 @@ extension BusinessOperations on FoundationService {
     String due = '',
     String expires = '',
     String batch = '',
+    int transport = 0,
+    int discount = 0,
     String method = 'cash',
-  }) => _operation(Capability.inventory, (actor, store) async {
+  }) => _operation(
+    Capability.inventory,
+    (actor, store) => _purchase(
+      actor,
+      store,
+      productId: productId,
+      quantity: quantity,
+      total: total,
+      paid: paid,
+      supplier: supplier,
+      due: due,
+      expires: expires,
+      batch: batch,
+      transport: transport,
+      discount: discount,
+      method: method,
+    ),
+  );
+  Future<String> _purchase(
+    Account actor,
+    String store, {
+    required String productId,
+    required int quantity,
+    required int total,
+    required int paid,
+    String supplier = '',
+    String due = '',
+    String expires = '',
+    String batch = '',
+    int transport = 0,
+    int discount = 0,
+    String method = 'cash',
+  }) async {
     final p = await _product(productId);
+    if (!p.active) {
+      throw const AppError('Active o produto antes de adicionar stock.');
+    }
+    convertMeasure(quantity, await _unit(p.unit), await _unit(p.unit));
     _date(expires);
     Money(total);
+    Money(transport);
+    Money(discount);
+    if (discount > total) throw const AppError('Desconto superior ao custo.');
+    final acquisition = total - discount + transport;
+    Money(acquisition);
     if (quantity <= 0 ||
         quantity > Money.maxMinor ||
         paid < 0 ||
-        paid > total) {
+        paid > acquisition) {
       throw const AppError('Quantidade/pagamento inválido.');
     }
     if (supplier.isNotEmpty) await _recordById(supplier, 'contact');
     final id = await _put(actor, 'purchase', {
       'product': p.id,
       'quantity': quantity,
-      'total': total,
+      'total': acquisition,
+      'goods': total,
+      'transport': transport,
+      'discount': discount,
+      'unitCost': proportional(acquisition, 1000, quantity),
       'paid': paid,
       'supplier': supplier,
       'expires': expires,
@@ -535,7 +662,7 @@ extension BusinessOperations on FoundationService {
       store,
       p.id,
       quantity,
-      total,
+      acquisition,
       id,
       'purchase',
       expires: expires.isEmpty ? null : expires,
@@ -547,14 +674,15 @@ extension BusinessOperations on FoundationService {
       store,
       id,
       supplier,
-      total,
+      acquisition,
       paid,
       direction: 'pay',
       due: due,
       description: 'Compra de ${p.name}',
     );
     return id;
-  });
+  }
+
   Future<String> adjustStock({
     required String productId,
     required int quantity,
@@ -605,7 +733,14 @@ extension BusinessOperations on FoundationService {
     String contact = '',
     String due = '',
     int discount = 0,
+    List<SalePayment>? payments,
+    String? establishment,
   }) => _operation(Capability.sales, (actor, store) async {
+    if (establishment != null && establishment != store) {
+      throw const AppError(
+        'A loja seleccionada mudou. Volte ao carrinho antes de guardar.',
+      );
+    }
     if (lines.isEmpty ||
         lines.length > 200 ||
         lines.map((e) => e.productId).toSet().length != lines.length) {
@@ -620,8 +755,7 @@ extension BusinessOperations on FoundationService {
       if (!p.active || line.quantity <= 0) {
         throw const AppError('Produto inactivo ou quantidade inválida.');
       }
-      if (['unit', 'box', 'bag', 'pack', 'dozen'].contains(p.unit) &&
-          line.quantity % 1000 != 0) {
+      if (!(await _unit(p.unit)).fractional && line.quantity % 1000 != 0) {
         throw const AppError('Este produto vende-se por unidades inteiras.');
       }
       final price = line.unitPrice ?? p.priceMinor;
@@ -646,11 +780,40 @@ extension BusinessOperations on FoundationService {
         'returnedCost': 0,
       });
     }
-    if (discount > gross || (method != 'cash' && paid > gross - discount)) {
-      throw const AppError('Desconto ou pagamento superior ao total.');
-    }
+    if (discount > gross) throw const AppError('Desconto superior ao total.');
     final total = gross - discount;
-    final received = paid > total ? total : paid;
+    final parts = payments ?? [SalePayment(method, paid)];
+    if (parts.isEmpty ||
+        parts.length > 4 ||
+        parts.map((p) => p.method).toSet().length != parts.length) {
+      throw const AppError('Escolha até quatro meios de pagamento diferentes.');
+    }
+    var tendered = 0, cashTendered = 0;
+    for (final payment in parts) {
+      Money(payment.amount);
+      if (!paymentMethods.containsKey(payment.method)) {
+        throw const AppError('Meio de pagamento inválido.');
+      }
+      tendered += payment.amount;
+      if (payment.method == 'cash') cashTendered += payment.amount;
+    }
+    Money(tendered);
+    if (payments != null && paid != tendered) {
+      throw const AppError('Os pagamentos não coincidem com o valor entregue.');
+    }
+    final change = tendered > total ? tendered - total : 0;
+    if (change > cashTendered) {
+      throw const AppError('O excesso só pode ser devolvido em dinheiro.');
+    }
+    final received = tendered - change;
+    final allocations = [
+      for (final p in parts)
+        {
+          'method': p.method,
+          'tendered': p.amount,
+          'amount': p.amount - (p.method == 'cash' ? change : 0),
+        },
+    ];
     Money(total);
     Money(cost);
     var allocated = 0, cumulativeGross = 0;
@@ -667,11 +830,12 @@ extension BusinessOperations on FoundationService {
       'lines': saved,
       'total': total,
       'paid': received,
-      'tendered': paid,
-      'change': paid - received,
+      'tendered': tendered,
+      'change': change,
+      'payments': allocations,
       'discount': discount,
       'cost': cost,
-      'method': method,
+      'method': parts.length == 1 ? parts.single.method : 'mixed',
       'contact': contact,
       'returned': 0,
       'user': actor.name,
@@ -687,16 +851,19 @@ extension BusinessOperations on FoundationService {
         'sale',
       );
     }
-    await _ledger(
-      actor,
-      store,
-      id,
-      'sale',
-      method: method,
-      cash: received,
-      revenue: total,
-      cogs: cost,
-    );
+    for (var i = 0; i < allocations.length; i++) {
+      final part = allocations[i];
+      await _ledger(
+        actor,
+        store,
+        id,
+        'sale',
+        method: part['method'] as String,
+        cash: part['amount'] as int,
+        revenue: i == 0 ? total : 0,
+        cogs: i == 0 ? cost : 0,
+      );
+    }
     await _debt(
       actor,
       store,
@@ -716,7 +883,9 @@ extension BusinessOperations on FoundationService {
     int qty,
     String reason, {
     bool restock = true,
+    String? refundMethod,
   }) => _operation(Capability.finance, (actor, store) async {
+    requireAdministrator(actor);
     FoundationService.requiredText(reason, 'Motivo');
     final sale = await _recordById(saleId, 'sale');
     if (sale.storeId != store) {
@@ -778,7 +947,9 @@ extension BusinessOperations on FoundationService {
       store,
       id,
       'return',
-      method: sale.text('method'),
+      method:
+          refundMethod ??
+          (sale.text('method') == 'mixed' ? 'cash' : sale.text('method')),
       cash: -(refund - credit),
       revenue: -refund,
       cogs: -cost,
@@ -862,35 +1033,43 @@ extension BusinessOperations on FoundationService {
     }
     return id;
   });
-  Future<void> payDebt(String id, int value, {String method = 'cash'}) =>
-      _operation(Capability.finance, (actor, store) async {
-        final debt = await _recordById(id, 'debt');
-        if (debt.storeId != store ||
-            value <= 0 ||
-            value > debt.number('total') - debt.number('paid')) {
-          throw const AppError('Pagamento ou estabelecimento inválido.');
-        }
-        final payment = await _put(actor, 'debt_payment', {
-          'debt': id,
-          'value': value,
-          'method': method,
-        }, store: store);
-        await _put(
-          actor,
-          'debt',
-          {...debt.data, 'paid': debt.number('paid') + value},
-          id: id,
-          revision: debt.revision,
-        );
-        await _ledger(
-          actor,
-          store,
-          payment,
-          'debt_payment',
-          method: method,
-          cash: debt.text('direction') == 'receive' ? value : -value,
-        );
-      });
+  Future<void> payDebt(
+    String id,
+    int value, {
+    String method = 'cash',
+    String date = '',
+  }) => _operation(Capability.finance, (actor, store) async {
+    final debt = await _recordById(id, 'debt');
+    final debtStore = debt.storeId;
+    _date(date);
+    if (debtStore == null ||
+        value <= 0 ||
+        value > debt.number('total') - debt.number('paid')) {
+      throw const AppError('Pagamento ou estabelecimento inválido.');
+    }
+    final payment = await _put(actor, 'debt_payment', {
+      'debt': id,
+      'value': value,
+      'method': method,
+      'date': date.isEmpty ? _now.toIso8601String().substring(0, 10) : date,
+      'user': actor.name,
+    }, store: debtStore);
+    await _put(
+      actor,
+      'debt',
+      {...debt.data, 'paid': debt.number('paid') + value},
+      id: id,
+      revision: debt.revision,
+    );
+    await _ledger(
+      actor,
+      debtStore,
+      payment,
+      'debt_payment',
+      method: method,
+      cash: debt.text('direction') == 'receive' ? value : -value,
+    );
+  });
   Future<String> saveReusable(
     String kind,
     Json data, {
@@ -928,6 +1107,33 @@ extension BusinessOperations on FoundationService {
       }
       if (kind == 'equipment' && amount(data, 'count') < 0) {
         throw const AppError('Quantidade inválida.');
+      }
+      if (kind == 'resource') {
+        if (label(data, 'photo').length > 4000000) {
+          throw const AppError('Fotografia demasiado grande.');
+        }
+        Money(amount(data, 'price'));
+        if (!['feed', 'treatment'].contains(label(data, 'type'))) {
+          throw const AppError('Tipo de recurso inválido.');
+        }
+        final unit = label(data, 'unit').isEmpty ? 'kg' : label(data, 'unit');
+        await _unit(unit);
+        if (id != null) {
+          final old = await _recordById(id, 'resource');
+          final previousUnit = (await _resourceUnit(old)).id;
+          if (previousUnit != unit &&
+              (await _rows(
+                "SELECT id FROM business_records WHERE kind='resource_stock' AND json_extract(data,'\$.resource')=? LIMIT 1",
+                [id],
+              )).isNotEmpty) {
+            throw const AppError(
+              'Este recurso já tem movimentos. Mantenha a unidade de registo.',
+            );
+          }
+        }
+        if (label(data, 'supplier').isNotEmpty) {
+          await _recordById(label(data, 'supplier'), 'contact');
+        }
       }
       if (kind == 'resource' && label(data, 'product').isNotEmpty) {
         await _product(label(data, 'product'));
@@ -1061,6 +1267,7 @@ extension BusinessOperations on FoundationService {
     String breed = '',
     String start = '',
     String photo = '',
+    String notes = '',
     int? paid,
     String method = 'cash',
     String due = '',
@@ -1083,6 +1290,8 @@ extension BusinessOperations on FoundationService {
       'dead': 0,
       'sold': 0,
       'cost': cost,
+      'initialCost': cost,
+      'paid': payment,
       'value': cost,
       'revenue': 0,
       'closed': false,
@@ -1090,6 +1299,9 @@ extension BusinessOperations on FoundationService {
       'breed': breed,
       'start': start.isEmpty ? _now.toIso8601String().substring(0, 10) : start,
       'photo': photo,
+      'notes': notes,
+      'added': 0,
+      'out': 0,
       'checked': false,
     }, store: store);
     await _ledger(actor, store, id, 'chicks', cash: -payment, method: method);
@@ -1109,6 +1321,7 @@ extension BusinessOperations on FoundationService {
   Future<void> flockEvent(
     String flockId, {
     required String kind,
+    int? expectedRevision,
     int count = 0,
     int value = 0,
     int qty = 0,
@@ -1121,13 +1334,55 @@ extension BusinessOperations on FoundationService {
     String method = 'cash',
   }) => _operation(Capability.poultry, (actor, store) async {
     final flock = await _recordById(flockId, 'flock');
-    if (flock.storeId != store || flock.data['closed'] == true) {
+    if (flock.storeId != store || flock.data['deleted'] == true) {
       throw const AppError('Lote fechado ou de outro estabelecimento.');
     }
+    if (expectedRevision != null && expectedRevision != flock.revision) {
+      throw const AppError('O lote mudou. Actualize antes de registar.');
+    }
+    if (kind == 'close' && flock.isClosedFlock) {
+      requireAdministrator(actor);
+      if (flock.data['closed'] != true) {
+        await _put(
+          actor,
+          'flock',
+          {
+            ...flock.data,
+            'closed': true,
+            'closedAt': _now.toIso8601String(),
+            'closureReason': 'exhausted',
+          },
+          id: flock.id,
+          revision: flock.revision,
+        );
+      }
+      return;
+    }
+    if (flock.isClosedFlock) {
+      throw const AppError(
+        'Este lote terminou. Corrija o registo errado antes de lançar outro acontecimento.',
+      );
+    }
+    void checkBalance(Json data) {
+      final counts = [
+        for (final key in ['initial', 'added', 'alive', 'sold', 'dead', 'out'])
+          amount(data, key),
+      ];
+      if (counts.any((n) => n < 0) ||
+          counts[0] + counts[1] !=
+              counts[2] + counts[3] + counts[4] + counts[5]) {
+        throw const AppError(
+          'As quantidades do lote não coincidem. Corrija o histórico antes de continuar.',
+        );
+      }
+    }
+
+    checkBalance(flock.data);
     _date(date);
     Money(value);
     Money(paid);
     if (![
+      'in',
       'death',
       'feed',
       'treatment',
@@ -1141,18 +1396,33 @@ extension BusinessOperations on FoundationService {
       throw const AppError('Evento inválido.');
     }
     final data = {...flock.data};
+    if (kind == 'in') {
+      if (count <= 0 || count > 1000000) {
+        throw const AppError('Indique uma quantidade válida.');
+      }
+      FoundationService.requiredText(note, 'Motivo da entrada');
+      data['added'] = flock.number('added') + count;
+      data['alive'] = flock.number('alive') + count;
+      data['cost'] = flock.number('cost') + value;
+      data['value'] = flock.number('value') + value;
+      data['checked'] = false;
+    }
+    if (kind == 'other_out') {
+      FoundationService.requiredText(note, 'Motivo da saída');
+      data['out'] = flock.number('out') + count;
+    }
     var consumedCost = 0;
-    String? product;
     if (['feed', 'treatment'].contains(kind)) {
       if (flock.number('alive') <= 0) {
         throw const AppError('Não há aves neste lote.');
       }
       final item = await _recordById(resource, 'resource');
-      product = item.text('product');
-      if (product.isEmpty) {
-        throw const AppError('Escolha um produto com quantidade disponível.');
+      if (item.text('type') != kind) {
+        throw const AppError(
+          'Escolha uma ração ou medicamento do tipo correspondente.',
+        );
       }
-      consumedCost = await _takeCost(product, store, qty);
+      consumedCost = await _consumeResource(actor, store, item, qty);
       data['cost'] = flock.number('cost') + consumedCost;
       data['value'] = flock.number('value') + consumedCost;
     }
@@ -1196,6 +1466,7 @@ extension BusinessOperations on FoundationService {
       data['value'] = flock.number('value') + value;
     }
     if (kind == 'close') {
+      requireAdministrator(actor);
       if (flock.number('alive') != 0) {
         throw const AppError(
           'Registe o destino de todas as aves antes de fechar.',
@@ -1206,6 +1477,13 @@ extension BusinessOperations on FoundationService {
     }
     if (kind == 'weight' && qty <= 0) {
       throw const AppError('Indique o peso da amostra.');
+    }
+    checkBalance(data);
+    if (amount(data, 'alive') == 0) {
+      data['closed'] = true;
+      data['checked'] = false;
+      data['closedAt'] = _now.toIso8601String();
+      data['closureReason'] = 'exhausted';
     }
     final id = await _put(actor, 'flock_event', {
       'flock': flockId,
@@ -1219,12 +1497,20 @@ extension BusinessOperations on FoundationService {
       'date': date.isEmpty ? _now.toIso8601String().substring(0, 10) : date,
       'paid': paid,
       'contact': contact,
+      'user': actor.name,
     }, store: store);
-    if (product != null) {
-      await _move(actor, store, product, -qty, -consumedCost, id, kind);
+    if (kind == 'in') {
+      await _ledger(actor, store, id, 'flock_in', cash: -value, method: method);
     }
     if (kind == 'cost') {
-      await _ledger(actor, store, id, 'flock_cost', cash: -value);
+      await _ledger(
+        actor,
+        store,
+        id,
+        'flock_cost',
+        cash: -value,
+        method: method,
+      );
     }
     if (kind == 'death' || kind == 'other_out') {
       await _ledger(actor, store, id, kind, expense: consumedCost);
@@ -1251,6 +1537,7 @@ extension BusinessOperations on FoundationService {
         description: 'Frangos · ${flock.text('name')}',
       );
     }
+    data['lastEvent'] = id;
     await _put(actor, 'flock', data, id: flockId, revision: flock.revision);
   });
 
@@ -1258,6 +1545,7 @@ extension BusinessOperations on FoundationService {
     DateTime? from,
     DateTime? to,
     bool allStores = false,
+    String module = '',
   }) => _serial(() async {
     await _require(Capability.reports);
     final start = from ?? DateTime(2000),
@@ -1266,14 +1554,18 @@ extension BusinessOperations on FoundationService {
       start.toUtc().millisecondsSinceEpoch,
       end.toUtc().millisecondsSinceEpoch,
     ];
+    var shopOnly = module == 'shop' || module == 'poultry'
+        ? " AND kind NOT IN ('chicks','flock_cost','flock_sale','death','other_out','flock_in','resource_purchase') AND record_id NOT IN (SELECT payment.id FROM business_records payment JOIN business_records debt ON debt.id=json_extract(payment.data,'\$.debt') JOIN business_records source ON source.id=json_extract(debt.data,'\$.source') WHERE payment.kind='debt_payment' AND (source.kind IN ('flock','flock_event','resource_purchase') OR json_extract(debt.data,'\$.origin')='poultry'))"
+        : '';
+    if (module == 'poultry') shopOnly = ' AND NOT (${shopOnly.substring(5)})';
     final scope = allStores ? '' : ' AND store_id=?';
     if (!allStores) args.add(await _store());
     final totals = (await _rows(
-      'SELECT COALESCE(SUM(cash_minor),0) AS cash,COALESCE(SUM(revenue_minor),0) AS revenue,COALESCE(SUM(cogs_minor),0) AS cogs,COALESCE(SUM(expense_minor),0) AS expense FROM business_ledger WHERE created_at>=? AND created_at<?$scope',
+      'SELECT COALESCE(SUM(cash_minor),0) AS cash,COALESCE(SUM(revenue_minor),0) AS revenue,COALESCE(SUM(cogs_minor),0) AS cogs,COALESCE(SUM(expense_minor),0) AS expense FROM business_ledger WHERE created_at>=? AND created_at<?$scope$shopOnly',
       args,
     )).single;
     final ledger = await _rows(
-      'SELECT * FROM business_ledger WHERE created_at>=? AND created_at<?$scope ORDER BY created_at DESC',
+      'SELECT * FROM business_ledger WHERE created_at>=? AND created_at<?$scope$shopOnly ORDER BY created_at DESC',
       args,
     );
     final debts = await _rows(
@@ -1282,8 +1574,22 @@ extension BusinessOperations on FoundationService {
     );
     var receive = 0, pay = 0;
     for (final row in debts) {
-      final d = BusinessRecord.from(row),
-          outstanding = d.number('total') - d.number('paid');
+      final d = BusinessRecord.from(row);
+      if (module == 'shop' || module == 'poultry') {
+        final sources = await _rows(
+          'SELECT kind FROM business_records WHERE id=?',
+          [d.text('source')],
+        );
+        final poultry =
+            d.text('origin') == 'poultry' ||
+            [
+              'flock',
+              'flock_event',
+              'resource_purchase',
+            ].contains(sources.firstOrNull?['kind']);
+        if (module == 'shop' ? poultry : !poultry) continue;
+      }
+      final outstanding = d.number('total') - d.number('paid');
       if (d.text('direction') == 'receive') {
         receive += outstanding;
       } else {
@@ -1291,15 +1597,17 @@ extension BusinessOperations on FoundationService {
       }
     }
     final stocks = await _rows(
-      'SELECT COALESCE(SUM(value_minor),0) AS total FROM stock_balances${allStores ? '' : ' WHERE store_id=?'}',
+      module == 'poultry'
+          ? "SELECT COALESCE(SUM(json_extract(data,'\$.value')),0) AS total FROM business_records WHERE kind IN ('resource_stock','flock')${allStores ? '' : ' AND store_id=?'}"
+          : 'SELECT COALESCE(SUM(value_minor),0) AS total FROM stock_balances${allStores ? '' : ' WHERE store_id=?'}',
       allStores ? [] : [await _store()],
     );
     final byMonth = await _rows(
-      "SELECT strftime('%Y-%m',created_at/1000,'unixepoch') AS month,SUM(revenue_minor) AS revenue,SUM(cogs_minor) AS cogs,SUM(expense_minor) AS expense FROM business_ledger WHERE created_at>=? AND created_at<?$scope GROUP BY month ORDER BY month",
+      "SELECT strftime('%Y-%m',created_at/1000,'unixepoch') AS month,SUM(revenue_minor) AS revenue,SUM(cogs_minor) AS cogs,SUM(expense_minor) AS expense FROM business_ledger WHERE created_at>=? AND created_at<?$scope$shopOnly GROUP BY month ORDER BY month",
       args,
     );
     final byUser = await _rows(
-      'SELECT a.name, SUM(l.revenue_minor) AS revenue FROM business_ledger l JOIN accounts a ON a.id=l.user_id WHERE l.created_at>=? AND l.created_at<?${allStores ? '' : ' AND l.store_id=?'} GROUP BY a.id ORDER BY revenue DESC',
+      'SELECT a.name, SUM(l.revenue_minor) AS revenue FROM business_ledger l JOIN accounts a ON a.id=l.user_id WHERE l.created_at>=? AND l.created_at<?${allStores ? '' : ' AND l.store_id=?'}$shopOnly GROUP BY a.id ORDER BY revenue DESC',
       args,
     );
     final popular = <String, Json>{};
@@ -1307,8 +1615,9 @@ extension BusinessOperations on FoundationService {
       "SELECT * FROM business_records WHERE kind IN ('sale','return') AND created_at>=? AND created_at<?$scope ORDER BY created_at",
       args,
     );
-    for (final row in activity) {
+    for (final row in module == 'poultry' ? <Json>[] : activity) {
       final event = BusinessRecord.from(row);
+      if (event.data['deleted'] == true) continue;
       if (event.kind == 'sale') {
         for (final raw in event.data['lines'] as List) {
           final line = Map<String, dynamic>.from(raw as Map);

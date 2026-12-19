@@ -28,6 +28,7 @@ Kadurno — comandos locais
   ./scripts/kadurno devices                Listar dispositivos
   ./scripts/kadurno run -d ID               Executar com Flutter num Android preparado
   ./scripts/kadurno apk                    Gerar APK num ambiente Android preparado
+  ./scripts/kadurno apk-offline            Gerar APK release sem Internet (Linux, cache preparada)
   ./scripts/kadurno doctor                 Verificar ambiente Flutter
 HELP
   exit 0
@@ -108,6 +109,18 @@ case "$action" in
   apk)
     resolve_offline
     "${flutter[@]}" build apk --debug --no-pub "$@"
+    ;;
+  apk-offline)
+    # settings.gradle.kts enables Gradle's offline resolver before plugins load.
+    # Network isolation also covers SDK installers, Flutter and native hooks.
+    export KADURNO_OFFLINE=1
+    resolve_offline
+    echo 'A gerar o APK release sem Internet…'
+    if ! offline "${flutter[@]}" build apk --release --no-pub --no-android-gradle-daemon "$@"; then
+      echo 'A compilação offline falhou. Consulte o erro acima.' >&2
+      echo 'Se faltarem dependências, prepare a cache com Internet conforme RUNNING.md.' >&2
+      exit 1
+    fi
     ;;
   generate)
     resolve_offline

@@ -1,3 +1,5 @@
+import 'pump_data.dart';
+
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,7 +9,7 @@ import 'package:kadurno/app/theme.dart';
 import 'package:kadurno/core/database/database.dart';
 import 'package:kadurno/features/foundation/foundation_service.dart';
 import 'package:kadurno/features/operations/sales_screen.dart';
-import 'package:kadurno/features/operations/operations_screen.dart';
+import 'package:kadurno/features/operations/debts_screen.dart';
 
 import '../support.dart';
 
@@ -63,26 +65,28 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [foundationProvider.overrideWithValue(service)],
-          child: const MaterialApp(home: OperationsScreen(section: 'debts')),
+          child: const MaterialApp(home: DebtsScreen()),
         ),
       );
-      await tester.pumpAndSettle();
+      await settleData(tester, realAsync: true);
       expect(
-        tester.widget<Text>(find.text('Falta pagar')).style?.color,
+        tester.widget<Text>(find.text('Pendente')).style?.color,
         KadurnoTheme.debt,
       );
       await service.payDebt(debt.id, 10000);
       await tester.tap(find.byTooltip('Actualizar'));
-      await tester.pumpAndSettle();
+      await settleData(tester, realAsync: true);
       expect(
         tester.widget<Text>(find.text('Pago')).style?.color,
         KadurnoTheme.success,
       );
+      await tester.tap(find.byTooltip('Pesquisar e filtrar'));
+      await settleData(tester, realAsync: true);
       await tester.tap(find.widgetWithText(ChoiceChip, 'Por pagar'));
-      await tester.pumpAndSettle();
+      await settleData(tester, realAsync: true);
       expect(find.text('Pago'), findsNothing);
       await tester.tap(find.widgetWithText(ChoiceChip, 'Pagas'));
-      await tester.pumpAndSettle();
+      await settleData(tester, realAsync: true);
       expect(find.text('Pago'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -102,9 +106,9 @@ void main() {
           child: const MaterialApp(home: SalesScreen()),
         ),
       );
-      await tester.pumpAndSettle();
+      await settleData(tester, realAsync: true);
       await tester.tap(find.text('Arroz'));
-      await tester.pumpAndSettle();
+      await settleData(tester, realAsync: true);
       Future<void> fill(String label, String value) async {
         final field = find.byWidgetPredicate(
           (w) => w is TextField && w.decoration?.labelText == label,
@@ -113,15 +117,24 @@ void main() {
         await tester.enterText(field, value);
       }
 
-      await fill('Quantidade (Quilograma)', '0,5');
+      await fill('Quantidade', '0,5');
       await tester.tap(find.text('Guardar'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Receber / vender fiado'));
-      await tester.pumpAndSettle();
+      await settleData(tester, realAsync: true);
+      await tester.tap(find.text('Finalizar venda'));
+      await settleData(tester, realAsync: true);
       await fill('Valor entregue pelo cliente', '100');
       await tester.ensureVisible(find.text('Guardar'));
       await tester.tap(find.text('Guardar'));
-      await tester.pumpAndSettle();
+      await settleData(tester, realAsync: true);
+      for (
+        var i = 0;
+        i < 100 && find.text('Venda guardada').evaluate().isEmpty;
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+        await settleData(tester, realAsync: true);
+      }
+      expect(find.text('Venda guardada'), findsOneWidget);
       expect(tester.takeException(), isNull);
       final sale = (await service.records('sale')).single;
       expect(sale.number('total'), 7500);

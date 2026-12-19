@@ -1,3 +1,7 @@
+import 'pump_data.dart';
+
+import 'package:kadurno/app/components.dart';
+
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -134,9 +138,11 @@ void main() {
             .map((t) => t.data)
             .join(' | '),
       );
-      expect(find.text('Quem vai usar o Kadurno?'), findsOneWidget);
+      expect(find.text('Bem-vindo de volta'), findsOneWidget);
       expect(service.business!.name, 'Negócio de teste');
       expect(service.signedIn, isFalse);
+      await tester.tap(find.widgetWithText(FilledButton, 'Entrar'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byType(DropdownButtonFormField<String>));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Maria').last);
@@ -170,21 +176,30 @@ void main() {
       await signInAdmin(service);
     });
     await mount(tester, const Size(1280, 900));
-    expect(find.text('Mercearia da família'), findsOneWidget);
-    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.text('Loja'), findsOneWidget);
+    expect(find.text('Frangos'), findsOneWidget);
+    expect(find.byType(NavigationBar), findsNothing);
     await screenshot(tester, 'overview-tablet');
-    await tester.tap(find.text('Mais'));
+    await tester.tap(find.text('Precificar'));
+    await settleData(tester);
+    final materials = find.byWidgetPredicate(
+      (w) => w is TextField && w.decoration?.labelText == 'Materiais (MT)',
+    );
+    final margin = find.byWidgetPredicate(
+      (w) => w is TextField && w.decoration?.labelText == 'Margem (%)',
+    );
+    await tester.ensureVisible(materials);
+    await tester.enterText(materials, '100');
+    await tester.ensureVisible(margin);
+    await tester.enterText(margin, '20');
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Calcular'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Ajudar a escolher o preço'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextFormField).at(0), '100');
-    await tester.enterText(find.byType(TextFormField).at(1), '20');
-    await tester.tap(find.widgetWithText(FilledButton, 'Calcular preço'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Calcular'));
     await tester.pumpAndSettle();
     expect(find.text('125,00 MT'), findsOneWidget);
     service.lock();
     await tester.pumpAndSettle();
-    expect(find.text('Quem vai usar o Kadurno?'), findsOneWidget);
+    expect(find.text('Bem-vindo de volta'), findsOneWidget);
     expect(find.text('125,00 MT'), findsNothing);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
@@ -198,14 +213,16 @@ void main() {
         await signInAdmin(service);
       });
       await mount(tester, const Size(1280, 1000));
-      await tester.tap(find.text('Produtos'));
+      await tester.tap(find.text('Loja'));
+      await settleData(tester);
+      await tester.tap(find.text('Produtos').first);
       await tester.pump();
       for (var i = 0; i < 100; i++) {
         await tester.runAsync(
           () => Future<void>.delayed(const Duration(milliseconds: 20)),
         );
         await tester.pump(const Duration(milliseconds: 20));
-        if (find.byType(CircularProgressIndicator).evaluate().isEmpty) break;
+        if (find.byType(ContentSkeleton).evaluate().isEmpty) break;
       }
       await tester.pumpAndSettle();
       await tester.tap(find.text('Novo produto'));
@@ -221,17 +238,17 @@ void main() {
       await fill('Nome do produto', 'Arroz de teste');
       await fill('Quanto custou (MZN)', '65');
       await fill('Preço de venda (MZN)', '85');
-      await tester.ensureVisible(find.text('Mais detalhes'));
-      await tester.tap(find.text('Mais detalhes'));
+      await tester.ensureVisible(find.text('Mais opções'));
+      await tester.tap(find.text('Mais opções'));
       await tester.pumpAndSettle();
-      await fill('Categoria (opcional)', 'Cereais');
+      await fill('Categoria', 'Cereais');
       await tester.ensureVisible(find.widgetWithText(FilledButton, 'Guardar'));
       await tester.tap(find.widgetWithText(FilledButton, 'Guardar'));
       for (
         var i = 0;
         i < 100 &&
             (find.byType(AlertDialog).evaluate().isNotEmpty ||
-                find.byType(CircularProgressIndicator).evaluate().isNotEmpty);
+                find.byType(ContentSkeleton).evaluate().isNotEmpty);
         i++
       ) {
         await tester.runAsync(
@@ -271,7 +288,7 @@ void main() {
       await service.login(user.id, 'vendedor123');
     });
     await mount(tester, const Size(1024, 768));
-    await tester.tap(find.text('Mais'));
+    await tester.tap(find.byTooltip('Menu'));
     await tester.pumpAndSettle();
     expect(find.text('Quem me ajuda'), findsNothing);
     expect(find.text('As minhas lojas'), findsNothing);

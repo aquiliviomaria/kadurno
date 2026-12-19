@@ -31,7 +31,7 @@ Future<void> exportSaleReceipt(
             for (final raw in fresh.data['lines'] as List)
               [
                 raw['name'],
-                '${quantityText(amount(raw as Json, 'quantity'))} ${productUnits[raw['unit']]}',
+                '${quantityText(amount(raw as Json, 'quantity'))} ${service.unitLabels[raw['unit']] ?? raw['unit']}',
                 money(amount(raw, 'total')),
               ],
           ],
@@ -40,7 +40,13 @@ Future<void> exportSaleReceipt(
         pw.Text('Total: ${money(fresh.number('total'))}'),
         pw.Text('Recebido na venda: ${money(fresh.number('paid'))}'),
         pw.Text('Troco: ${money(fresh.number('change'))}'),
-        pw.Text('Pagamento: ${paymentMethods[fresh.text('method')]}'),
+        if (fresh.data['payments'] is List)
+          for (final p in fresh.data['payments'] as List)
+            pw.Text(
+              '${paymentMethods[p['method']]}: ${money(amount(p as Json, 'amount'))}',
+            ),
+        if (fresh.data['payments'] is! List)
+          pw.Text('Pagamento: ${paymentMethods[fresh.text('method')]}'),
         pw.Text(
           'Saldo inicial a pagar: ${money(fresh.number('total') - fresh.number('paid'))}',
         ),

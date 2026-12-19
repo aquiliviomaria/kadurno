@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../app/components.dart';
+import '../../app/motion.dart';
 import '../../core/database/database.dart';
 import '../../core/money/money.dart';
 import '../../core/errors/app_error.dart';
@@ -72,7 +73,9 @@ class _EstablishmentEditorState extends State<EstablishmentEditor> {
               title: const Text('Esta loja está aberta'),
               subtitle: const Text('O histórico é mantido quando desactivado.'),
               value: active,
-              onChanged: (v) => setState(() => active = v),
+              onChanged: widget.service.isAdmin
+                  ? (v) => setState(() => active = v)
+                  : null,
             ),
         ],
       ),
@@ -209,13 +212,15 @@ class _UserEditorState extends State<UserEditor> {
               contentPadding: EdgeInsets.zero,
               title: const Text('Utilizador activo'),
               value: active,
-              onChanged: (v) => setState(() => active = v),
+              onChanged: widget.service.isAdmin
+                  ? (v) => setState(() => active = v)
+                  : null,
             ),
           if (role == 'ADMIN')
             const Text('O administrador tem todas as permissões.')
           else ...[
             const Text(
-              'Permissões adicionais',
+              'Permissões de consulta e escrita (apagar é exclusivo do administrador)',
               style: TextStyle(fontWeight: FontWeight.bold),
             ),
             for (final capability in Capability.values.where(
@@ -248,9 +253,13 @@ class EditorFrame extends StatelessWidget {
     required this.onSave,
     required this.child,
     this.error,
+    this.popup = false,
+    this.saveLabel = 'Guardar',
   });
   final String title;
   final bool busy;
+  final bool popup;
+  final String saveLabel;
   final VoidCallback onSave;
   final Widget child;
   final String? error;
@@ -263,55 +272,194 @@ class EditorFrame extends StatelessWidget {
         children: [child, ErrorNotice(error)],
       ),
     );
-    final save = FilledButton(
+    final key = title.toLowerCase();
+    final (icon, accent) = switch (key) {
+      final t when t.contains('morrer') || t.contains('morte') => (
+        Icons.heart_broken_rounded,
+        const Color(0xFFE64E59),
+      ),
+      final t when t.contains('medic') || t.contains('vacina') => (
+        Icons.medication_rounded,
+        const Color(0xFF8043EA),
+      ),
+      final t when t.contains('ingrediente') => (
+        Icons.restaurant_rounded,
+        const Color(0xFFF59A16),
+      ),
+      final t when t.contains('ração') || t.contains('alimenta') => (
+        Icons.grass_rounded,
+        const Color(0xFFF59A16),
+      ),
+      final t
+          when t.contains('pagamento') ||
+              t.contains('vender') ||
+              t.contains('venda') =>
+        (Icons.payments_rounded, const Color(0xFF168A57)),
+      final t when t.contains('produto') || t.contains('stock') => (
+        Icons.inventory_2_rounded,
+        const Color(0xFF3478F6),
+      ),
+      final t
+          when t.contains('contacto') ||
+              t.contains('pessoa') ||
+              t.contains('utilizador') =>
+        (Icons.person_add_alt_1_rounded, const Color(0xFF8043EA)),
+      final t when t.contains('lote') || t.contains('frango') => (
+        Icons.egg_rounded,
+        const Color(0xFFF59A16),
+      ),
+      _ => (Icons.edit_note_rounded, const Color(0xFF168A57)),
+    };
+    final save = FilledButton.icon(
       onPressed: busy ? null : onSave,
-      child: Text(busy ? 'A guardar…' : 'Guardar'),
+      icon: Icon(busy ? Icons.hourglass_top_rounded : Icons.check_rounded),
+      label: Text(busy ? 'A guardar…' : saveLabel),
+    );
+    final heading = Container(
+      padding: EdgeInsets.all(popup ? 12 : 20),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [accent.withValues(alpha: .15), const Color(0xFFFFF8F3)],
+        ),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: popup ? 42 : 58,
+            child: MotionIllustration(child: DialogEmblem(icon, color: accent)),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Text(
+              title,
+              style: TextStyle(
+                fontSize: popup ? 20 : 22,
+                fontWeight: FontWeight.w800,
+                height: 1.2,
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          IconButton.filledTonal(
+            tooltip: 'Cancelar',
+            onPressed: busy ? null : () => Navigator.pop(context),
+            style: IconButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: const Color(0xFF183B35),
+            ),
+            icon: const Icon(Icons.close_rounded),
+          ),
+        ],
+      ),
     );
     return PopScope(
       canPop: !busy,
-      child: MediaQuery.sizeOf(context).width < 600
+      child: !popup && MediaQuery.sizeOf(context).width < 600
           ? Dialog.fullscreen(
               child: Scaffold(
-                appBar: AppBar(
-                  title: Text(title),
-                  leading: IconButton(
-                    tooltip: 'Cancelar',
-                    onPressed: busy ? null : () => Navigator.pop(context),
-                    icon: const Icon(Icons.close),
-                  ),
-                ),
                 body: SafeArea(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(20),
-                    child: content,
+                  child: Column(
+                    children: [
+                      heading,
+                      Expanded(
+                        child: SingleChildScrollView(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+                          child: Container(
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(24),
+                              border: Border.all(
+                                color: accent.withValues(alpha: .12),
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: accent.withValues(alpha: .04),
+                                  blurRadius: 20,
+                                  offset: const Offset(0, 8),
+                                ),
+                              ],
+                            ),
+                            child: Material(
+                              type: MaterialType.transparency,
+                              child: content,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                bottomNavigationBar: SafeArea(
-                  minimum: const EdgeInsets.all(16),
-                  child: save,
+                bottomNavigationBar: Container(
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    boxShadow: [
+                      BoxShadow(
+                        color: const Color(0xFF183B35).withValues(alpha: .06),
+                        blurRadius: 20,
+                        offset: const Offset(0, -4),
+                      ),
+                    ],
+                  ),
+                  child: SafeArea(
+                    minimum: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+                    child: save,
+                  ),
                 ),
               ),
             )
-          : AlertDialog(
-              title: Text(title),
-              content: SizedBox(
-                width: 520,
-                child: SingleChildScrollView(child: content),
+          : Dialog(
+              insetPadding: EdgeInsets.symmetric(
+                horizontal: popup ? 12 : 40,
+                vertical: 24,
               ),
-              actions: [
-                TextButton(
-                  onPressed: busy ? null : () => Navigator.pop(context),
-                  child: const Text('Cancelar'),
+              clipBehavior: Clip.antiAlias,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxWidth: 600,
+                  maxHeight: MediaQuery.sizeOf(context).height * .9,
                 ),
-                save,
-              ],
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    heading,
+                    Flexible(
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.fromLTRB(20, 28, 20, 12),
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: content,
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 8, 24, 24),
+                      child: Row(
+                        children: [
+                          TextButton(
+                            onPressed: busy
+                                ? null
+                                : () => Navigator.pop(context),
+                            child: const Text('Cancelar'),
+                          ),
+                          const SizedBox(width: 16),
+                          Expanded(child: save),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
     );
   }
 }
 
 class SettingsForm extends StatefulWidget {
-  const SettingsForm({super.key, required this.service});
+  const SettingsForm({super.key, required this.service, this.shopOnly = false});
+  final bool shopOnly;
   final FoundationService service;
   @override
   State<SettingsForm> createState() => _SettingsFormState();
@@ -419,16 +567,19 @@ class _SettingsFormState extends State<SettingsForm> {
             },
             onChanged: (v) => setState(() => minutes = v),
           ),
-          const Text('A sessão também bloqueia ao sair da aplicação.'),
-          const SizedBox(height: 16),
-          ModuleChoices(
-            commercial: commercial,
-            poultry: poultry,
-            finance: finance,
-            onCommercial: (v) => setState(() => commercial = v),
-            onPoultry: (v) => setState(() => poultry = v),
-            onFinance: (v) => setState(() => finance = v),
+          const Text(
+            'A sessão bloqueia por inactividade ou ao trocar de pessoa.',
           ),
+          const SizedBox(height: 16),
+          if (!widget.shopOnly && widget.service.isAdmin)
+            ModuleChoices(
+              commercial: commercial,
+              poultry: poultry,
+              finance: finance,
+              onCommercial: (v) => setState(() => commercial = v),
+              onPoultry: (v) => setState(() => poultry = v),
+              onFinance: (v) => setState(() => finance = v),
+            ),
           ErrorNotice(error),
           if (success != null)
             Padding(

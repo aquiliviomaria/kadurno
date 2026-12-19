@@ -37,6 +37,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/branding/kadurno.png
+    - assets/illustrations/
 
 # Compile the bundled SQLite source; never download native binaries in a build.
 hooks:

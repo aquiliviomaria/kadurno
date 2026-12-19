@@ -2,19 +2,34 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart';
+import 'package:cryptography/cryptography.dart';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../core/database/database.dart';
 import '../../core/database/operations_schema.dart';
 import '../data/snapshot_validation.dart';
+import '../data/sync_merge.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/security/passwords.dart';
 import '../../core/money/money.dart';
+import '../../core/money/pricing.dart';
+import '../contacts/phone.dart';
 
+part '../contacts/contact_history.dart';
+part '../operations/record_management.dart';
 part '../products/product_operations.dart';
+part '../products/unit_operations.dart';
+part '../products/media_operations.dart';
+part '../operations/debt_operations.dart';
+part '../operations/poultry_operations.dart';
+part '../products/pricing_operations.dart';
 part '../operations/operations_service.dart';
+part '../operations/stock_intake_operations.dart';
+part '../products/barcode_operations.dart';
+part '../operations/dashboard_operations.dart';
 part '../data/data_operations.dart';
+part '../data/sync_operations.dart';
 
 enum Capability {
   establishments('Gerir estabelecimentos'),
@@ -102,9 +117,11 @@ class FoundationService extends ChangeNotifier {
   List<UserSummary> loginUsers = [];
   List<UserSummary> users = [];
   List<Establishment> establishments = [];
+  List<MeasureUnit> units = [...standardUnits];
   List<AuditLog> audit = [];
   Set<Capability> permissions = {};
   String? selectedEstablishmentId;
+  String? _syncBoundUser;
   int _externalActivities = 0;
   bool get externalActivityActive => _externalActivities > 0;
   Future<T> externalActivity<T>(Future<T> Function() action) async {
@@ -119,6 +136,15 @@ class FoundationService extends ChangeNotifier {
 
   bool get configured => business != null;
   bool get signedIn => currentUser != null;
+  bool get isAdmin => currentUser?.role == 'ADMIN';
+  void requireAdministrator(Account actor) {
+    if (actor.role != 'ADMIN') {
+      throw const AppError(
+        'Apenas o administrador pode apagar registos ou alterar a activação.',
+      );
+    }
+  }
+
   bool can(Capability permission) =>
       signedIn && permissions.contains(permission);
   DateTime get _now => _clock().toUtc();
@@ -130,6 +156,10 @@ class FoundationService extends ChangeNotifier {
   }
 
   Future<void> initialize() async {
+    await _db.customStatement(
+      'CREATE TABLE IF NOT EXISTS local_sync_state (key TEXT PRIMARY KEY, data TEXT NOT NULL)',
+    );
+    _syncBoundUser = (await _syncRead('profile'))?['user'] as String?;
     business = await _db.select(_db.businesses).getSingleOrNull();
     if (business != null) {
       // A new secure-storage identity after restore is a distinct local device.
@@ -169,6 +199,7 @@ class FoundationService extends ChangeNotifier {
     permissions = {};
     users = [];
     establishments = [];
+    units = [...standardUnits];
     audit = [];
     selectedEstablishmentId = null;
     _idle.stop();
@@ -185,6 +216,7 @@ class FoundationService extends ChangeNotifier {
                   ..orderBy([(a) => OrderingTerm.asc(a.name)]))
                 .get())
             .map(UserSummary.from)
+            .where((u) => _syncBoundUser == null || u.id == _syncBoundUser)
             .toList();
     if (principal != null) {
       final account = await (_db.select(
@@ -222,11 +254,13 @@ class FoundationService extends ChangeNotifier {
                   ..limit(200))
                 .get()
           : <AuditLog>[];
+      final measures = await _loadUnits();
       if (generation != _sessionGeneration || currentUser?.id != principal) {
         return;
       }
       currentUser = UserSummary.from(account);
       permissions = allowed;
+      units = measures;
       establishments = stores;
       users = team;
       audit = events;
@@ -359,6 +393,11 @@ class FoundationService extends ChangeNotifier {
 
   Future<void> login(String userId, String password) => _serial(() async {
     lock();
+    if (_syncBoundUser != null && userId != _syncBoundUser) {
+      throw const AppError(
+        'Este dispositivo está associado a outro utilizador.',
+      );
+    }
     final generation = _sessionGeneration;
     String? error;
     Account? authenticated;
@@ -461,6 +500,7 @@ class FoundationService extends ChangeNotifier {
     required String name,
     String location = '',
     bool active = true,
+    String reason = '',
   }) => _serial(() async {
     name = requiredText(name, 'Estabelecimento');
     if (location.length > 200) {
@@ -468,11 +508,15 @@ class FoundationService extends ChangeNotifier {
     }
     await _db.transaction(() async {
       final actor = await _require(Capability.establishments);
+      if (id == null) requireAdministrator(actor);
       final old = id == null
           ? null
           : await (_db.select(
               _db.establishments,
             )..where((e) => e.id.equals(id))).getSingle();
+      if ((old == null && !active) || (old != null && old.active != active)) {
+        requireAdministrator(actor);
+      }
       if (old != null && old.active && !active) {
         final count = await (_db.select(
           _db.establishments,
@@ -514,6 +558,7 @@ class FoundationService extends ChangeNotifier {
         old == null ? 'establishment.created' : 'establishment.updated',
         entityId,
         {
+          'reason': reason,
           'before': old == null
               ? null
               : {
@@ -550,6 +595,7 @@ class FoundationService extends ChangeNotifier {
     String? password,
     bool removePassword = false,
     bool active = true,
+    String reason = '',
     Set<Capability> grants = const {},
   }) => _serial(() async {
     // Managing users is restricted to ADMIN, even if a malformed grant is inserted.
@@ -648,6 +694,7 @@ class FoundationService extends ChangeNotifier {
         old == null ? 'user.created' : 'user.updated',
         entityId,
         {
+          'reason': reason,
           'before': old == null
               ? null
               : {
@@ -701,6 +748,11 @@ class FoundationService extends ChangeNotifier {
     await _db.transaction(() async {
       final actor = await _require(Capability.settings);
       final old = await _db.select(_db.businesses).getSingle();
+      if (commercial != old.commercial ||
+          poultry != old.poultry ||
+          finance != old.finance) {
+        requireAdministrator(actor);
+      }
       if (currency != old.currency &&
           (await (_db.select(_db.products)..limit(1)).getSingleOrNull() !=
                   null ||

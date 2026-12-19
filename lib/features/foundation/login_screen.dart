@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/components.dart';
+import '../../app/motion.dart';
 import '../../app/providers.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -13,7 +14,7 @@ class LoginScreen extends ConsumerStatefulWidget {
 class _LoginScreenState extends ConsumerState<LoginScreen> {
   final password = TextEditingController();
   String? userId, error;
-  bool busy = false, visible = false;
+  bool busy = false, visible = false, choosingAccount = false;
   @override
   void dispose() {
     password.dispose();
@@ -22,7 +23,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   Future<void> login() async {
     if (userId == null) {
-      setState(() => error = 'Escolha o seu nome.');
+      setState(() {
+        choosingAccount = true;
+        error = null;
+      });
       return;
     }
     setState(() {
@@ -52,108 +56,126 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     return Scaffold(
       body: SafeArea(
         child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 460),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  const Center(child: Brand(large: true)),
-                  const SizedBox(height: 12),
-                  const Text(
-                    'Gestão simples. Negócios organizados.',
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 36),
-                  SectionCard(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Text(
-                          'Quem vai usar o Kadurno?',
-                          style: Theme.of(context).textTheme.headlineMedium,
-                        ),
-                        const SizedBox(height: 8),
-                        Text(service.business!.name),
-                        const SizedBox(height: 24),
-                        DropdownButtonFormField<String>(
-                          initialValue: userId,
-                          isExpanded: true,
-                          decoration: const InputDecoration(
-                            labelText: 'Quem vai usar?',
-                          ),
-                          items: service.loginUsers
-                              .map(
-                                (u) => DropdownMenuItem(
-                                  value: u.id,
-                                  child: Text(u.name),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              final compact = box.maxHeight < 600;
+              final content = ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: compact
+                          ? Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                MotionIllustration(
+                                  child: Image.asset(
+                                    'assets/illustrations/basket-mark.png',
+                                    width: 48,
+                                    height: 48,
+                                    excludeFromSemantics: true,
+                                  ),
                                 ),
-                              )
-                              .toList(),
-                          onChanged: busy
-                              ? null
-                              : (v) => setState(() {
-                                  userId = v;
-                                  password.clear();
-                                  error = null;
-                                }),
-                        ),
-                        const SizedBox(height: 16),
-                        if (selected?.requiresPassword == true)
-                          TextField(
-                            controller: password,
-                            obscureText: !visible,
-                            maxLength: 128,
-                            autocorrect: false,
-                            enableSuggestions: false,
-                            onSubmitted: (_) {
-                              if (!busy) login();
-                            },
-                            decoration: InputDecoration(
-                              labelText: 'Senha',
-                              counterText: '',
-                              suffixIcon: IconButton(
-                                tooltip: visible
-                                    ? 'Ocultar senha'
-                                    : 'Mostrar senha',
-                                onPressed: () =>
-                                    setState(() => visible = !visible),
-                                icon: Icon(
-                                  visible
-                                      ? Icons.visibility_off_outlined
-                                      : Icons.visibility_outlined,
+                                const SizedBox(width: 8),
+                                const Brand(),
+                              ],
+                            )
+                          : const Brand(large: true),
+                    ),
+                    SizedBox(height: compact ? 16 : 28),
+                    SectionCard(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            'Bem-vindo de volta',
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          const SizedBox(height: 16),
+                          if (choosingAccount)
+                            DropdownButtonFormField<String>(
+                              initialValue: userId,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'Entrar na conta',
+                                hintText: 'Escolher utilizador',
+                                prefixIcon: Icon(Icons.person_outline),
+                              ),
+                              items: service.loginUsers
+                                  .map(
+                                    (u) => DropdownMenuItem(
+                                      value: u.id,
+                                      child: Text(u.name),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: busy
+                                  ? null
+                                  : (v) => setState(() {
+                                      userId = v;
+                                      password.clear();
+                                      error = null;
+                                    }),
+                            ),
+                          const SizedBox(height: 16),
+                          if (selected?.requiresPassword == true)
+                            TextField(
+                              controller: password,
+                              obscureText: !visible,
+                              maxLength: 128,
+                              autocorrect: false,
+                              enableSuggestions: false,
+                              onSubmitted: (_) {
+                                if (!busy) login();
+                              },
+                              decoration: InputDecoration(
+                                labelText: 'Senha',
+                                counterText: '',
+                                suffixIcon: IconButton(
+                                  tooltip: visible
+                                      ? 'Ocultar senha'
+                                      : 'Mostrar senha',
+                                  onPressed: () =>
+                                      setState(() => visible = !visible),
+                                  icon: Icon(
+                                    visible
+                                        ? Icons.visibility_off_outlined
+                                        : Icons.visibility_outlined,
+                                  ),
                                 ),
                               ),
                             ),
+                          if (selected != null && !selected.requiresPassword)
+                            const Text('Basta tocar em Entrar.'),
+                          ErrorNotice(error),
+                          const SizedBox(height: 8),
+                          FilledButton(
+                            onPressed: busy ? null : login,
+                            child: Text(busy ? 'A verificar…' : 'Entrar'),
                           ),
-                        if (selected != null && !selected.requiresPassword)
-                          const Text('Basta tocar em Entrar.'),
-                        ErrorNotice(error),
-                        const SizedBox(height: 8),
-                        FilledButton(
-                          onPressed: busy ? null : login,
-                          child: Text(busy ? 'A verificar…' : 'Entrar'),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 24),
-                  const Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(Icons.lock_outline, size: 16),
-                      SizedBox(width: 8),
-                      Flexible(
-                        child: Text(
-                          'Acesso local. Sem necessidade de Internet.',
-                        ),
+                        ],
                       ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
+                    ),
+                    const SizedBox(height: 24),
+                    const Text(
+                      'Gestão simples.\nNegócios organizados.',
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              );
+              // No scrolling at ordinary phone sizes. Keep fields reachable when
+              // the keyboard or accessibility text leaves very little height.
+              return MotionEntrance(
+                child: SingleChildScrollView(
+                  physics: const ClampingScrollPhysics(),
+                  padding: EdgeInsets.all(compact ? 16 : 24),
+                  child: content,
+                ),
+              );
+            },
           ),
         ),
       ),

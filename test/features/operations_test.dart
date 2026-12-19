@@ -135,6 +135,12 @@ void main() {
         'type': 'feed',
         'product': product,
       });
+      await s.purchaseResource(
+        resource: feed,
+        quantity: 10000,
+        unit: 'kg',
+        total: 1000,
+      );
       final flock = await s.createFlock(name: 'Lote A', birds: 10, cost: 900);
       await s.flockEvent(flock, kind: 'feed', resource: feed, qty: 1000);
       await s.flockEvent(flock, kind: 'death', count: 2);

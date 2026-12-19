@@ -93,3 +93,42 @@ class Money {
     return value.toInt();
   }
 }
+
+class PriceQuote {
+  const PriceQuote(this.total, this.unitCost, this.minimum, this.recommended);
+  final Money total, unitCost, minimum, recommended;
+}
+
+PriceQuote priceQuote({
+  required int totalMinor,
+  required int quantityMilli,
+  required int basisPoints,
+  bool markup = false,
+  PriceRounding rounding = PriceRounding.cent,
+}) {
+  final total = Money(totalMinor);
+  if (quantityMilli <= 0) {
+    throw const AppError('A quantidade comprada deve ser maior que zero.');
+  }
+  if (basisPoints < 0 ||
+      (!markup && basisPoints >= 10000) ||
+      (markup && basisPoints > 1000000)) {
+    throw const AppError('Percentagem inválida para este cálculo.');
+  }
+  final numerator = BigInt.from(totalMinor) * BigInt.from(1000),
+      denominator = BigInt.from(quantityMilli);
+  final unitCost = Money._roundRatio(
+    numerator,
+    denominator,
+    PriceRounding.cent,
+  );
+  final minimum = Money(
+    ((numerator + denominator - BigInt.one) ~/ denominator).toInt(),
+  );
+  final recommended = Money._roundRatio(
+    numerator * BigInt.from(markup ? 10000 + basisPoints : 10000),
+    denominator * BigInt.from(markup ? 10000 : 10000 - basisPoints),
+    rounding,
+  );
+  return PriceQuote(total, unitCost, minimum, recommended);
+}

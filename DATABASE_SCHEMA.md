@@ -82,3 +82,56 @@ Criação e migração são transacções únicas, incluindo `PRAGMA user_versio
 Uma falha a meio reverte tabelas, índices e a versão, permitindo repetir a abertura.
 Testes em ficheiros reais simulam a interrupção da criação e da migração v2→v3
 e verificam que os produtos/contas anteriores são preservados.
+
+## Extensões documentais de 12 de Dezembro de 2026
+
+Sem migração destrutiva ou alteração do schema v3:
+
+- `resource_stock`: recurso, quantidade em milésimos e valor em centavos; chave
+  estável por estabelecimento/recurso, revista transaccionalmente.
+- `resource_purchase`: origem de cada entrada avícola, unidade, quantidade, custo
+  e responsável. Alimentação/tratamentos continuam em `flock_event`.
+- `flock_photo`: referência ao lote, fotografia, data, observação e responsável.
+- `pricing_calculation`: modo, inputs decimais, ingredientes com custo proporcional,
+  unidade de produção e arredondamento. Não cria receita, venda ou movimento de stock.
+- `product_meta`: fornecedor e observações opcionais. Cadastro com quantidade
+  inicial cria `adjustment` e os movimentos de stock na mesma transacção.
+
+O validador de backups reconhece estes documentos e valida as referências. Os
+registos anteriores permanecem legíveis; não se presume um saldo avícola a partir
+do stock comercial existente.
+
+### Entradas em massa e códigos alternativos
+
+`product_meta.barcodes` guarda códigos alternativos do mesmo produto, mantendo
+`products.barcode` como código principal. A validação transaccional assegura que
+um código não pertence a dois produtos do mesmo negócio (incluindo inactivos).
+
+`stock_intake` agrega os identificadores dos documentos `purchase`, total, autor
+e impressão SHA-256 dos dados confirmados. A chave `intake:<requestId>` identifica
+uma única confirmação. Cada compra conserva os movimentos/ledger habituais e
+usa essa chave no campo `batch`. Não há alteração destrutiva de tabelas.
+
+
+### Campos de contacto e precificação (15/12/2026)
+
+Os documentos `contact` aceitam `alternatePhone` e `address` opcionais. Novas
+escritas normalizam `phone`/`alternatePhone` para formato internacional (prefixo
++258 para números locais de nove dígitos). Contactos existentes são lidos sem
+migração; uma edição rápida preserva os campos adicionais omitidos. O tipo
+`other` é aceite, além de `customer`, `supplier` e `both`.
+
+Os documentos `pricing_calculation` podem incluir `profitMode` (`margin` ou
+`amount`) e `fields.profit` (texto monetário). Ausência de `profitMode` mantém o
+modo antigo por margem. Não há alteração da versão do esquema SQLite.
+
+### Estado local de sincronização (18/12/2026)
+
+`local_sync_state(key TEXT PRIMARY KEY, data TEXT NOT NULL)` é criada de forma
+aditiva na inicialização. Guarda o perfil emparelhado, estado comum por dispositivo,
+último pedido/resposta, envio pendente e instante da última troca. Não integra
+`backupTables`: é metadado do dispositivo, não uma tabela do negócio. Os negócios
+mantêm o formato de cópia schema 3. Operações apagadas usam `deleted`, `deletedAt`
+e `deleteReason` nos documentos, auditoria imutável e movimentos compensatórios.
+`lastEvent` no documento do lote liga eventos novos aos dados anteriores guardados
+na auditoria, permitindo reverter do mais recente para o mais antigo.

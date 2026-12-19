@@ -1,3 +1,5 @@
+import '../../app/navigation.dart';
+
 import 'dart:convert';
 import 'dart:typed_data';
 
@@ -29,6 +31,7 @@ class _DataScreenState extends ConsumerState<DataScreen> {
   FoundationService get service => ref.read(foundationProvider);
   bool busy = false;
   String? status;
+  String reportModule = 'shop';
   Future<void> run(Future<void> Function() action) async {
     setState(() {
       busy = true;
@@ -201,6 +204,7 @@ class _DataScreenState extends ConsumerState<DataScreen> {
           mapping,
           existing,
           defaultMargin: defaultMargin,
+          units: service.unitLabels,
         );
         if (input.id != null) updates++;
         inputs.add(input);
@@ -225,7 +229,7 @@ class _DataScreenState extends ConsumerState<DataScreen> {
   }
 
   Future<void> reportExport(bool pdf) async {
-    final report = await service.report(allStores: true);
+    final report = await service.report(allStores: true, module: reportModule);
     final currency = service.business!.currency;
     final rows = <List<String>>[
       ['Indicador', 'Valor'],
@@ -247,12 +251,14 @@ class _DataScreenState extends ConsumerState<DataScreen> {
         pw.MultiPage(
           build: (_) => [
             pw.Header(level: 0, text: 'Kadurno - ${service.business!.name}'),
-            pw.Text('Todos os estabelecimentos - ${today()}'),
+            pw.Text(
+              '${reportModule == 'shop' ? 'Loja' : 'Frangos'} - Todos os estabelecimentos - ${today()}',
+            ),
             pw.SizedBox(height: 16),
             pw.TableHelper.fromTextArray(data: rows),
             pw.SizedBox(height: 16),
             pw.Text(
-              'Receitas menos custo do vendido e despesas. Inclui todas as operações registadas. Produtos e dívidas mostram os valores de hoje.',
+              'Receitas menos custo do vendido e despesas. Inclui apenas as operações do módulo seleccionado. Produtos e dívidas mostram os valores de hoje.',
             ),
           ],
         ),
@@ -307,7 +313,12 @@ class _DataScreenState extends ConsumerState<DataScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Dados e cópias de segurança')),
+    drawer: service.signedIn ? const AppMenu() : null,
+    appBar: AppBar(
+      leadingWidth: service.signedIn ? (56) : null,
+      leading: service.signedIn ? const AppNavigationLeading() : null,
+      title: const Text('Dados e cópias de segurança'),
+    ),
     body: SafeArea(
       child: Center(
         child: ConstrainedBox(
@@ -350,6 +361,12 @@ class _DataScreenState extends ConsumerState<DataScreen> {
                   leading: const Icon(Icons.download),
                   title: const Text('Trazer produtos de um ficheiro'),
                   onTap: busy ? null : () => run(importCatalogue),
+                ),
+                choiceField(
+                  label: 'Módulo dos relatórios',
+                  value: reportModule,
+                  options: const {'shop': 'Loja', 'poultry': 'Frangos'},
+                  onChanged: (v) => setState(() => reportModule = v),
                 ),
                 ListTile(
                   leading: const Icon(Icons.picture_as_pdf),

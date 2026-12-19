@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/components.dart';
+import '../../app/illustrations.dart';
 import '../../app/providers.dart';
 import '../../core/errors/app_error.dart';
 import 'foundation_service.dart';
@@ -66,7 +67,8 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
             padding: const EdgeInsets.all(24),
             children: [
               const Brand(),
-              const SizedBox(height: 28),
+              const ShopIllustration(height: 145),
+              const SizedBox(height: 20),
               Text(
                 'Vamos começar',
                 style: Theme.of(context).textTheme.headlineMedium,
@@ -125,6 +127,11 @@ class _SetupScreenState extends ConsumerState<SetupScreen> {
                 ),
               ),
               const SizedBox(height: 16),
+              OutlinedButton.icon(
+                onPressed: busy ? null : () => context.push('/sync'),
+                icon: const Icon(Icons.qr_code_scanner),
+                label: const Text('Entrar por QR do administrador'),
+              ),
               TextButton.icon(
                 onPressed: busy ? null : () => context.push('/data'),
                 icon: const Icon(Icons.restore),

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app/app.dart';
+import 'app/components.dart';
 import 'app/providers.dart';
 import 'app/theme.dart';
 import 'core/database/open_database.dart';
@@ -69,7 +70,7 @@ class _BootstrapState extends State<_Bootstrap> {
           child: Padding(
             padding: const EdgeInsets.all(32),
             child: error == null
-                ? const CircularProgressIndicator()
+                ? const ContentSkeleton()
                 : Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [

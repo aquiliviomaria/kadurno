@@ -1,5 +1,7 @@
-import 'dart:convert';
-import 'dart:io';
+import '../operations/operation_form.dart';
+import 'photo_picker.dart';
+import 'barcode_product_dialog.dart';
+import 'unit_picker.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,12 +12,15 @@ import '../../app/navigation.dart';
 import '../../app/theme.dart';
 import '../../app/providers.dart';
 import '../../core/money/money.dart';
+import '../../core/errors/app_error.dart';
 import '../foundation/editors.dart';
 import '../foundation/foundation_service.dart';
 import 'media_tools.dart';
+import 'product_thumbnail.dart';
 
 class CatalogScreen extends ConsumerStatefulWidget {
-  const CatalogScreen({super.key});
+  const CatalogScreen({super.key, this.category = ''});
+  final String category;
   @override
   ConsumerState<CatalogScreen> createState() => _CatalogScreenState();
 }
@@ -40,13 +45,48 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
   void reload() => setState(() {
     items = service.listProducts(includeInactive: true);
   });
-  Future<void> edit([CatalogItem? item]) async {
+  Future<void> edit([CatalogItem? item, String barcode = '']) async {
     await showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => ProductEditor(service: service, item: item),
+      builder: (_) =>
+          ProductEditor(service: service, item: item, initialBarcode: barcode),
     );
     if (mounted && service.signedIn) reload();
+  }
+
+  Future<void> scan() async {
+    try {
+      final code = await service.externalActivity(() => scanCode(context));
+      if (!mounted || code == null || code.trim().isEmpty) return;
+      final found = await service.findBarcode(code);
+      if (!mounted) return;
+      if (found == null) {
+        if (service.can(Capability.products)) {
+          await edit(null, code);
+        } else {
+          throw const AppError(
+            'Produto não encontrado. Peça ao responsável para o registar.',
+          );
+        }
+      } else {
+        setState(() {
+          search.text = found.product.name;
+          includeInactive = !found.product.active;
+        });
+        if (await showBarcodeProduct(context, service, found) && mounted) {
+          await context.push(
+            '/shop/stock-intake?barcode=${Uri.encodeComponent(code)}',
+          );
+          if (mounted) reload();
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(friendlyError(e))));
+      }
+    }
   }
 
   Future<void> history(CatalogItem item) async {
@@ -56,6 +96,10 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
+          icon: const DialogEmblem(
+            Icons.history_rounded,
+            color: Color(0xFF3478F6),
+          ),
           title: Text('Histórico · ${item.product.name}'),
           content: SizedBox(
             width: 520,
@@ -91,10 +135,29 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
     }
   }
 
+  Future<void> remove(CatalogItem item) async {
+    if (await operationForm(
+      context,
+      'Apagar produto',
+      [const OperationField('reason', 'Motivo')],
+      (v) => service.deleteProduct(
+        item.product.id,
+        item.product.revision,
+        v['reason']!,
+      ),
+      explanation: 'O produto deixa de estar à venda. O stock e o histórico ficam conservados.',
+    )) {
+      reload();
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
+    drawer: const AppMenu(),
     bottomNavigationBar: const PrimaryNavigation(selected: '/products'),
     appBar: AppBar(
+      leadingWidth: 56,
+      leading: const AppNavigationLeading(),
       title: const Text('Produtos'),
       actions: [
         PopupMenuButton<String>(
@@ -104,7 +167,8 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
               setState(() => includeInactive = !includeInactive);
             }
             if (v == 'refresh') reload();
-            if (v == 'pricing') context.push('/pricing');
+            if (v == 'categories') context.push('/shop/categories');
+            if (v == 'compare') context.push('/shop/compare');
           },
           itemBuilder: (_) => [
             PopupMenuItem(
@@ -115,9 +179,10 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                     : 'Mostrar desactivados',
               ),
             ),
+            const PopupMenuItem(value: 'categories', child: Text('Categorias')),
             const PopupMenuItem(
-              value: 'pricing',
-              child: Text('Ajudar a escolher o preço'),
+              value: 'compare',
+              child: Text('Comparar produtos'),
             ),
             const PopupMenuItem(
               value: 'refresh',
@@ -142,9 +207,14 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                     TextField(
                       controller: search,
                       onChanged: (_) => setState(() {}),
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         labelText: 'Procurar produto',
-                        prefixIcon: Icon(Icons.search),
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: IconButton(
+                          tooltip: 'Ler código de barras',
+                          onPressed: scan,
+                          icon: const Icon(Icons.qr_code_scanner),
+                        ),
                       ),
                     ),
                     if (service.can(Capability.products)) ...[
@@ -168,14 +238,16 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                       );
                     }
                     if (!snapshot.hasData) {
-                      return const Center(child: CircularProgressIndicator());
+                      return const ContentSkeleton();
                     }
                     final query = search.text.trim().toLowerCase();
                     final filtered = snapshot.data!
                         .where(
                           (item) =>
                               (includeInactive || item.product.active) &&
-                              '${item.product.name} ${item.category} ${item.product.code ?? ''} ${item.product.barcode ?? ''}'
+                              (widget.category.isEmpty ||
+                                  item.category == widget.category) &&
+                              '${item.product.name} ${item.category} ${item.product.code ?? ''} ${item.barcodes.join(' ')}'
                                   .toLowerCase()
                                   .contains(query),
                         )
@@ -201,28 +273,11 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                             onTap: service.can(Capability.products)
                                 ? () => edit(item)
                                 : null,
-                            leading: label(item.metadata, 'photo').isEmpty
-                                ? const CircleAvatar(
-                                    backgroundColor: Color(0xFFE2F3EC),
-                                    child: Icon(
-                                      Icons.shopping_basket_outlined,
-                                      color: KadurnoTheme.green,
-                                    ),
-                                  )
-                                : ClipRRect(
-                                    borderRadius: BorderRadius.circular(10),
-                                    child: Image.memory(
-                                      base64Decode(
-                                        label(item.metadata, 'photo'),
-                                      ),
-                                      width: 52,
-                                      height: 52,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (_, _, _) => const Icon(
-                                        Icons.broken_image_outlined,
-                                      ),
-                                    ),
-                                  ),
+                            leading: ProductThumbnail(
+                              photo: label(item.metadata, 'photo'),
+                              name: p.name,
+                              category: item.category,
+                            ),
                             contentPadding: const EdgeInsets.symmetric(
                               horizontal: 16,
                               vertical: 12,
@@ -232,7 +287,7 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                               style: Theme.of(context).textTheme.titleMedium,
                             ),
                             subtitle: Text(
-                              '${Money(p.priceMinor).format(service.business!.currency)} / ${productUnits[p.unit]}${p.active ? '' : '\nDesactivado'}',
+                              '${Money(p.priceMinor).format(service.business!.currency)} / ${service.unitLabels[p.unit] ?? p.unit}${p.active ? '' : '\nDesactivado'}',
                               style: const TextStyle(
                                 color: KadurnoTheme.success,
                                 fontWeight: FontWeight.w600,
@@ -243,8 +298,15 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
                                     tooltip: 'Acções de ${p.name}',
                                     onSelected: (v) => v == 'edit'
                                         ? edit(item)
+                                        : v == 'delete'
+                                        ? remove(item)
                                         : history(item),
-                                    itemBuilder: (_) => const [
+                                    itemBuilder: (_) => [
+                                      if (service.isAdmin && p.active)
+                                        const PopupMenuItem(
+                                          value: 'delete',
+                                          child: Text('Apagar produto'),
+                                        ),
                                       PopupMenuItem(
                                         value: 'edit',
                                         child: Text('Editar produto'),
@@ -272,7 +334,13 @@ class _CatalogScreenState extends ConsumerState<CatalogScreen> {
 }
 
 class ProductEditor extends StatefulWidget {
-  const ProductEditor({super.key, required this.service, this.item});
+  const ProductEditor({
+    super.key,
+    required this.service,
+    this.item,
+    this.initialBarcode = '',
+  });
+  final String initialBarcode;
   final FoundationService service;
   final CatalogItem? item;
   @override
@@ -285,7 +353,7 @@ class _ProductEditorState extends State<ProductEditor> {
   late final category = TextEditingController(text: widget.item?.category);
   late final code = TextEditingController(text: widget.item?.product.code);
   late final barcode = TextEditingController(
-    text: widget.item?.product.barcode,
+    text: widget.item?.product.barcode ?? widget.initialBarcode,
   );
   late final description = TextEditingController(
     text: widget.item?.product.description,
@@ -300,7 +368,18 @@ class _ProductEditorState extends State<ProductEditor> {
         ? ''
         : Money(widget.item!.product.priceMinor).format('').trim(),
   );
+  late final aliases = TextEditingController(
+    text:
+        widget.item?.barcodes
+            .where((c) => c != widget.item?.product.barcode)
+            .join('\n') ??
+        '',
+  );
   final reason = TextEditingController();
+  final initialQuantity = TextEditingController(text: '0');
+  late final notes = TextEditingController(
+    text: label(widget.item?.metadata ?? {}, 'notes'),
+  );
   late final minimum = TextEditingController(
     text: quantityText(amount(widget.item?.metadata ?? {}, 'minimum')),
   );
@@ -310,11 +389,21 @@ class _ProductEditorState extends State<ProductEditor> {
   late String photo = label(widget.item?.metadata ?? {}, 'photo');
   late String unit = widget.item?.product.unit ?? 'unit';
   late bool active = widget.item?.product.active ?? true;
+  List<BusinessRecord> suppliers = [];
+  late String supplier = label(widget.item?.metadata ?? {}, 'supplier');
   bool busy = false;
   String? error;
   @override
   void initState() {
     super.initState();
+    widget.service
+        .records('contact')
+        .then((rows) {
+          if (mounted) setState(() => suppliers = rows);
+        })
+        .catchError((Object e) {
+          if (mounted) setState(() => error = friendlyError(e));
+        });
     if (widget.item == null) {
       widget.service
           .records('settings')
@@ -336,25 +425,78 @@ class _ProductEditorState extends State<ProductEditor> {
       category,
       code,
       barcode,
+      aliases,
       description,
       cost,
       price,
       reason,
       minimum,
       margin,
+      initialQuantity,
+      notes,
     ]) {
       c.dispose();
     }
     super.dispose();
   }
 
+  Future<void> readBarcode({bool additional = false}) async {
+    try {
+      final code = await widget.service.externalActivity(
+        () => scanCode(context),
+      );
+      if (!mounted || code == null) return;
+      setState(() {
+        if (additional && barcode.text.isNotEmpty) {
+          aliases.text = {
+            ...aliases.text.split(RegExp(r'[\s,]+')).where((v) => v.isNotEmpty),
+            code,
+          }.join(', ');
+        } else {
+          barcode.text = code;
+        }
+      });
+      final found = await widget.service.findBarcode(code);
+      if (!mounted ||
+          found == null ||
+          found.product.id == widget.item?.product.id) {
+        return;
+      }
+      if (await showBarcodeProduct(context, widget.service, found) && mounted) {
+        final router = GoRouter.of(context);
+        Navigator.pop(context);
+        await router.push(
+          '/shop/stock-intake?barcode=${Uri.encodeComponent(code)}',
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => error = friendlyError(e));
+    }
+  }
+
   Future<void> save() async {
-    if (!form.currentState!.validate()) return;
+    if (busy || !form.currentState!.validate()) return;
     setState(() {
       busy = true;
       error = null;
     });
     try {
+      final found = barcode.text.trim().isEmpty
+          ? null
+          : await widget.service.findBarcode(barcode.text.trim());
+      if (!mounted) return;
+      if (found != null && found.product.id != widget.item?.product.id) {
+        final add = await showBarcodeProduct(context, widget.service, found);
+        if (add && mounted) {
+          final router = GoRouter.of(context);
+          final code = barcode.text.trim();
+          Navigator.pop(context);
+          await router.push(
+            '/shop/stock-intake?barcode=${Uri.encodeComponent(code)}',
+          );
+        }
+        return;
+      }
       await widget.service.saveProduct(
         ProductInput(
           id: widget.item?.product.id,
@@ -363,6 +505,10 @@ class _ProductEditorState extends State<ProductEditor> {
           category: category.text,
           code: code.text,
           barcode: barcode.text,
+          barcodes: aliases.text
+              .split(RegExp(r'[,;\s]+'))
+              .where((c) => c.isNotEmpty)
+              .toList(),
           description: description.text,
           unit: unit,
           costMinor: Money.parse(cost.text).minor,
@@ -372,6 +518,9 @@ class _ProductEditorState extends State<ProductEditor> {
           minimum: quantity(minimum.text),
           margin: Money.parse(margin.text).minor,
           photo: photo,
+          initialQuantity: quantity(initialQuantity.text),
+          notes: notes.text,
+          supplier: supplier,
         ),
       );
       if (mounted) Navigator.pop(context);
@@ -393,79 +542,140 @@ class _ProductEditorState extends State<ProductEditor> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          EntryField(name, 'Nome do produto'),
-          choiceField(
-            label: 'Como vende este produto?',
-            value: unit,
-            options: productUnits,
-            onChanged: (v) => setState(() => unit = v),
-          ),
-          EntryField(
-            cost,
-            'Quanto custou (${widget.service.business!.currency})',
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            hint: 'Por ${productUnits[unit]}.',
-          ),
-          EntryField(
-            price,
-            'Preço de venda (${widget.service.business!.currency})',
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          ),
-          ExpansionTile(
-            tilePadding: EdgeInsets.zero,
-            leading: const Icon(Icons.photo_camera_outlined),
-            title: const Text('Fotografia (opcional)'),
-            children: [
-              if (photo.isNotEmpty)
-                Image.memory(
-                  base64Decode(photo),
-                  height: 120,
-                  fit: BoxFit.contain,
-                  errorBuilder: (_, _, _) =>
-                      const Text('Fotografia indisponível'),
-                ),
-              Wrap(
-                spacing: 8,
-                children: [
-                  TextButton.icon(
-                    onPressed: () async {
-                      try {
-                        final result = await widget.service.externalActivity(
-                          () => pickProductPhoto(),
-                        );
-                        if (mounted && result != null) {
-                          setState(() => photo = result);
-                        }
-                      } catch (e) {
-                        if (mounted) setState(() => error = friendlyError(e));
-                      }
-                    },
-                    icon: const Icon(Icons.photo_library_outlined),
-                    label: const Text('Escolher fotografia'),
+          Container(
+            margin: const EdgeInsets.only(bottom: 16),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFFE2F4E9),
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                FilledButton.icon(
+                  onPressed: busy ? null : () => readBarcode(),
+                  icon: const Icon(Icons.qr_code_scanner),
+                  label: Text(
+                    barcode.text.isEmpty
+                        ? 'Ler código com a câmara'
+                        : 'Voltar a ler código',
                   ),
-                  if (Platform.isAndroid || Platform.isIOS)
-                    TextButton.icon(
-                      onPressed: () async {
-                        try {
-                          final result = await widget.service.externalActivity(
-                            () => pickProductPhoto(camera: true),
-                          );
-                          if (mounted && result != null) {
-                            setState(() => photo = result);
-                          }
-                        } catch (e) {
-                          if (mounted) setState(() => error = friendlyError(e));
-                        }
-                      },
-                      icon: const Icon(Icons.photo_camera_outlined),
-                      label: const Text('Tirar fotografia'),
+                ),
+                if (barcode.text.isNotEmpty || aliases.text.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          barcode.text.isEmpty
+                              ? 'Códigos adicionais lidos'
+                              : 'Código lido: ${barcode.text}',
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Limpar códigos lidos',
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: busy
+                            ? null
+                            : () => setState(() {
+                                barcode.clear();
+                                aliases.clear();
+                              }),
+                      ),
+                    ],
+                  ),
+                  TextButton.icon(
+                    onPressed: busy
+                        ? null
+                        : () => readBarcode(additional: true),
+                    icon: const Icon(Icons.add_a_photo_outlined),
+                    label: const Text('Ler outro código deste produto'),
+                  ),
+                  if (aliases.text.isNotEmpty)
+                    Text(
+                      'Outros códigos: ${aliases.text}',
+                      textAlign: TextAlign.center,
                     ),
-                  if (photo.isNotEmpty)
-                    TextButton(
-                      onPressed: () => setState(() => photo = ''),
-                      child: const Text('Retirar fotografia'),
-                    ),
-                ],
+                ] else
+                  const Text(
+                    'Sem código? Preencha os dados do produto.',
+                    textAlign: TextAlign.center,
+                  ),
+              ],
+            ),
+          ),
+          ListenableBuilder(
+            listenable: Listenable.merge([name, category]),
+            builder: (context, _) => Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(top: 8, right: 12),
+                  child: ProductThumbnail(
+                    name: name.text,
+                    category: category.text,
+                    photo: photo,
+                    size: 88,
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    children: [
+                      EntryField(name, 'Nome do produto'),
+                      EntryField(
+                        category,
+                        'Categoria',
+                        optional: true,
+                        maxLength: 80,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          PhotoPicker(
+            value: photo,
+            onChanged: (v) => setState(() => photo = v),
+          ),
+          const SizedBox(height: 16),
+          FormPair(
+            children: [
+              if (widget.item == null &&
+                  widget.service.can(Capability.inventory))
+                EntryField(
+                  initialQuantity,
+                  'Quantidade inicial',
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                ),
+              UnitPicker(
+                service: widget.service,
+                value: unit,
+                label: 'Unidade',
+                onChanged: (v) => setState(() => unit = v),
+              ),
+            ],
+          ),
+          FormPair(
+            children: [
+              EntryField(
+                cost,
+                'Quanto custou (${widget.service.business!.currency})',
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                hint: 'Por ${widget.service.unitLabels[unit] ?? unit}.',
+              ),
+              EntryField(
+                price,
+                'Preço de venda (${widget.service.business!.currency})',
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                hint: 'Por ${widget.service.unitLabels[unit] ?? unit}.',
               ),
             ],
           ),
@@ -499,34 +709,28 @@ class _ProductEditorState extends State<ProductEditor> {
           ),
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
-            title: const Text('Mais detalhes'),
+            title: const Text('Mais opções'),
             subtitle: const Text('Código, categoria e aviso de quantidade'),
             children: [
-              EntryField(
-                category,
-                'Categoria (opcional)',
-                optional: true,
-                maxLength: 80,
+              choiceField(
+                label: 'Fornecedor',
+                value: supplier,
+                options: {
+                  '': 'Sem fornecedor',
+                  for (final c in suppliers) c.id: c.text('name'),
+                  if (supplier.isNotEmpty &&
+                      !suppliers.any((c) => c.id == supplier))
+                    supplier: 'Fornecedor registado',
+                },
+                onChanged: (v) => setState(() => supplier = v),
               ),
+
+              EntryField(notes, 'Observações', optional: true, maxLength: 500),
               EntryField(
                 code,
                 'Código que usa na loja (opcional)',
                 optional: true,
                 maxLength: 64,
-              ),
-              EntryField(
-                barcode,
-                'Código de barras (opcional)',
-                optional: true,
-                maxLength: 128,
-              ),
-              TextButton.icon(
-                onPressed: () async {
-                  final code = await scanCode(context);
-                  if (mounted && code != null) barcode.text = code;
-                },
-                icon: const Icon(Icons.qr_code_scanner),
-                label: const Text('Ler código de barras / QR'),
               ),
               EntryField(
                 minimum,
@@ -553,7 +757,9 @@ class _ProductEditorState extends State<ProductEditor> {
               contentPadding: EdgeInsets.zero,
               title: const Text('Disponível para vender'),
               value: active,
-              onChanged: (v) => setState(() => active = v),
+              onChanged: widget.service.isAdmin
+                  ? (v) => setState(() => active = v)
+                  : null,
             ),
           ],
         ],

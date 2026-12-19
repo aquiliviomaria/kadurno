@@ -1,3 +1,13 @@
+import '../features/products/catalog_tools_screen.dart';
+import '../features/operations/stock_intake_screen.dart';
+import '../features/operations/records_screen.dart';
+import '../features/products/product_pricing_screen.dart';
+import '../features/operations/debt_source_screen.dart';
+import '../features/operations/poultry_history_screen.dart';
+import '../features/operations/flock_detail_screen.dart';
+import '../features/operations/debts_screen.dart';
+import '../features/modules/module_dashboard.dart';
+
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -16,8 +26,10 @@ import '../features/operations/operations_screen.dart';
 import '../features/operations/sales_screen.dart';
 import '../features/data/data_screen.dart';
 import '../features/data/transfer_screen.dart';
+import '../features/data/sync_screen.dart';
 import 'providers.dart';
 import 'theme.dart';
+import '../features/contacts/contacts_screen.dart';
 
 class KadurnoApp extends ConsumerStatefulWidget {
   const KadurnoApp({super.key});
@@ -40,33 +52,45 @@ class _KadurnoAppState extends ConsumerState<KadurnoApp>
       redirect: (context, state) {
         final path = state.uri.path;
         if (!service.configured) {
-          return path == '/setup' || path == '/data' || path == '/transfer'
+          return path == '/setup' ||
+                  path == '/data' ||
+                  path == '/transfer' ||
+                  path == '/sync'
               ? null
               : '/setup';
         }
         if (!service.signedIn) return path == '/login' ? null : '/login';
         if (path == '/setup' || path == '/login') return '/home';
-        if ((path == '/pricing' || path == '/products') &&
+        if (path == '/products' &&
             !service.business!.commercial &&
             !service.business!.poultry) {
           return '/home';
         }
-        final permission = {
-          '/establishments': Capability.establishments,
-          '/users': Capability.users,
-          '/audit': Capability.audit,
-          '/settings': Capability.settings,
-          '/sales': Capability.sales,
-          '/operations/stock': Capability.inventory,
-          '/operations/finance': Capability.finance,
-          '/operations/debts': Capability.finance,
-          '/operations/cash': Capability.finance,
-          '/operations/poultry': Capability.poultry,
-          '/operations/resources': Capability.poultry,
-          '/operations/tasks': Capability.poultry,
-          '/operations/reports': Capability.reports,
-          '/operations/sales_history': Capability.sales,
-        }[path];
+        final permission = path.startsWith('/poultry/lot/')
+            ? Capability.poultry
+            : {
+                '/establishments': Capability.establishments,
+                '/users': Capability.users,
+                '/audit': Capability.audit,
+                '/settings': Capability.settings,
+                '/sales': Capability.sales,
+                '/operations/stock': Capability.inventory,
+                '/shop/stock-intake': Capability.inventory,
+                '/operations/purchases': Capability.inventory,
+                '/operations/movements': Capability.inventory,
+                '/operations/finance': Capability.finance,
+                '/operations/debts': Capability.finance,
+                '/shop/debts': Capability.finance,
+                '/poultry/debts': Capability.finance,
+                '/operations/cash': Capability.finance,
+                '/poultry': Capability.poultry,
+                '/poultry/history': Capability.poultry,
+                '/operations/poultry': Capability.poultry,
+                '/operations/resources': Capability.poultry,
+                '/operations/tasks': Capability.poultry,
+                '/operations/reports': Capability.reports,
+                '/operations/sales_history': Capability.sales,
+              }[path];
         if (permission != null && !service.can(permission)) return '/home';
         if ((path == '/users' || path == '/data' || path == '/transfer') &&
             service.currentUser!.role != 'ADMIN') {
@@ -75,16 +99,90 @@ class _KadurnoAppState extends ConsumerState<KadurnoApp>
         return null;
       },
       routes: [
+        GoRoute(
+          path: '/records',
+          builder: (_, state) =>
+              RecordsScreen(recordId: state.uri.queryParameters['record']),
+        ),
+        GoRoute(
+          path: '/poultry/lot/:id',
+          builder: (_, state) =>
+              FlockDetailScreen(flockId: state.pathParameters['id']!),
+        ),
+        for (final prefix in ['', '/shop', '/poultry'])
+          GoRoute(
+            path: '$prefix/debt/:id',
+            builder: (_, state) =>
+                DebtSourceScreen(debtId: state.pathParameters['id']!),
+          ),
+        GoRoute(
+          path: '/poultry/history',
+          builder: (_, state) => PoultryHistoryScreen(
+            type: state.uri.queryParameters['type'] ?? '',
+            flockId: state.uri.queryParameters['flock'] ?? '',
+            storeId: state.uri.queryParameters['store'] ?? '',
+          ),
+        ),
+        GoRoute(path: '/sync', builder: (_, _) => const SyncScreen()),
         GoRoute(path: '/transfer', builder: (_, _) => const TransferScreen()),
         GoRoute(path: '/data', builder: (_, _) => const DataScreen()),
+        GoRoute(path: '/shop', builder: (_, _) => const ModuleDashboard()),
+        GoRoute(
+          path: '/poultry',
+          builder: (_, _) => const ModuleDashboard(poultry: true),
+        ),
+        GoRoute(
+          path: '/shop/stock-intake',
+          builder: (_, state) => StockIntakeScreen(
+            barcode: state.uri.queryParameters['barcode'] ?? '',
+          ),
+        ),
+        for (final module in ['shop', 'poultry'])
+          GoRoute(
+            path: '/$module/debts',
+            builder: (_, _) => DebtsScreen(module: module),
+          ),
         GoRoute(path: '/sales', builder: (_, _) => const SalesScreen()),
         for (final section in operationTitles.keys)
           GoRoute(
             path: '/operations/$section',
-            builder: (_, _) => OperationsScreen(section: section),
+            builder: (_, state) => section == 'debts'
+                ? const DebtsScreen()
+                : section == 'contacts'
+                ? ContactsScreen(type: state.uri.queryParameters['type'] ?? '')
+                : OperationsScreen(
+                    section: section,
+                    newFlock: state.uri.queryParameters['new'] == '1',
+                    type: state.uri.queryParameters['type'] ?? '',
+                  ),
           ),
-        GoRoute(path: '/products', builder: (_, _) => const CatalogScreen()),
+        GoRoute(
+          path: '/shop/categories',
+          builder: (_, _) => const CatalogToolsScreen(categories: true),
+        ),
+        GoRoute(
+          path: '/shop/compare',
+          builder: (_, _) => const CatalogToolsScreen(),
+        ),
+        GoRoute(
+          path: '/products',
+          builder: (_, state) => CatalogScreen(
+            category: state.uri.queryParameters['category'] ?? '',
+          ),
+        ),
         GoRoute(path: '/pricing', builder: (_, _) => const PricingScreen()),
+        GoRoute(
+          path: '/pricing/service',
+          builder: (_, _) => const PricingScreen(initialMode: 'service'),
+        ),
+        GoRoute(
+          path: '/pricing/food',
+          builder: (_, _) => const PricingScreen(initialMode: 'food'),
+        ),
+        GoRoute(
+          path: '/pricing/product',
+          builder: (_, _) => const ProductPricingScreen(),
+        ),
         GoRoute(path: '/setup', builder: (_, _) => const SetupScreen()),
         GoRoute(path: '/login', builder: (_, _) => const LoginScreen()),
         for (final section in [
@@ -116,11 +214,7 @@ class _KadurnoAppState extends ConsumerState<KadurnoApp>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.hidden ||
-        state == AppLifecycleState.detached) {
-      if (!service.externalActivityActive) service.lock();
-    }
+    if (state == AppLifecycleState.resumed) service.checkIdle();
   }
 
   @override

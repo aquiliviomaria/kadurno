@@ -1,0 +1,25 @@
+{
+  "tool": "Built-in image_gen",
+  "assets": [
+    {
+      "file": "assets/illustrations/fish-icon.png",
+      "prompt": "Use case: stylized-concept. Asset type: grocery category thumbnail for Kadurno mobile business app. One fresh whole silver-blue fish, side profile with head to the right, teal blue back and fins, shiny scales, friendly clean grocery illustration, no plate. Polished charming 3D illustration, vivid saturated colors, clean readable silhouette, soft studio lighting, centered fully visible with 8 percent padding, single grocery product, truly transparent background. No lettering, no brands, no watermark, no backdrop. Match a friendly dimensional orange rice bag and golden cooking oil bottle icon collection."
+    },
+    {
+      "file": "assets/illustrations/sugar-icon.png",
+      "prompt": "Use case: stylized-concept. Asset type: grocery category thumbnail for Kadurno mobile business app. One upright bag of white sugar, bright cyan blue packaging top and bottom, clear central window showing fine white sugar, a tiny sugar cube illustration on the packaging. No text. Polished charming 3D illustration, vivid saturated colors, clean readable silhouette, soft studio lighting, centered fully visible with 8 percent padding, single grocery product, truly transparent background. No lettering, no brands, no watermark, no backdrop. Match a friendly dimensional orange rice bag and golden cooking oil bottle icon collection."
+    },
+    {
+      "file": "assets/illustrations/flour-icon.png",
+      "prompt": "Use case: stylized-concept. Asset type: grocery category thumbnail for Kadurno mobile business app. One upright bag of wheat flour in warm cream and golden yellow paper packaging, a small wheat stalk illustration on the front and a small wooden scoop of fine flour at its base. No text. Polished charming 3D illustration, vivid saturated colors, clean readable silhouette, soft studio lighting, centered fully visible with 8 percent padding, single grocery product, truly transparent background. No lettering, no brands, no watermark, no backdrop. Match a friendly dimensional orange rice bag and golden cooking oil bottle icon collection."
+    },
+    {
+      "file": "assets/illustrations/bread-icon.png",
+      "prompt": "Use case: stylized-concept. Asset type: grocery category thumbnail for Kadurno mobile business app. One small golden crusty oval bread loaf with three diagonal scores, one thick slice leaning in front showing fluffy cream crumb. Polished charming 3D illustration, vivid saturated colors, clean readable silhouette, soft studio lighting, centered fully visible with 8 percent padding, single grocery product, truly transparent background. No lettering, no brands, no watermark, no backdrop. Match a friendly dimensional orange rice bag and golden cooking oil bottle icon collection."
+    },
+    {
+      "file": "assets/illustrations/butter-icon.png",
+      "prompt": "Use case: stylized-concept. Asset type: grocery category thumbnail for Kadurno mobile business app. One golden yellow stick of butter, half unwrapped from shiny silver and cream paper wrapping with a deep blue band, a small neatly cut pat of butter beside it. No text. Polished charming 3D illustration, vivid saturated colors, clean readable silhouette, soft studio lighting, centered fully visible with 8 percent padding, single grocery product, truly transparent background. No lettering, no brands, no watermark, no backdrop. Match a friendly dimensional orange rice bag and golden cooking oil bottle icon collection."
+    }
+  ]
+}

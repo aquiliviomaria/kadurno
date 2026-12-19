@@ -30,12 +30,17 @@ extension DataOperations on FoundationService {
     }
     return snapshot;
   });
-  Future<void> restoreSnapshot(
+  Future<void> restoreSnapshot(Json snapshot, {bool replace = false}) =>
+      _serial(() => _restoreSnapshot(snapshot, replace: replace));
+
+  Future<void> _restoreSnapshot(
     Json snapshot, {
     bool replace = false,
-  }) => _serial(() async {
+    bool synchronization = false,
+    String? syncActor,
+  }) async {
     final generation = _sessionGeneration;
-    if (configured) {
+    if (configured && !synchronization) {
       await _requireAdmin();
       if (!replace) {
         throw const AppError('Confirme a substituição do negócio actual.');
@@ -126,16 +131,25 @@ extension DataOperations on FoundationService {
               createdAt: _now,
             ),
           );
-      await _record(businessId, null, 'backup.restored', businessId, {
-        'sourceDate': snapshot['createdAt'],
-        'replaced': replace,
-      });
+      await _record(
+        businessId,
+        synchronization ? syncActor : null,
+        synchronization ? 'sync.received' : 'backup.restored',
+        businessId,
+        {'sourceDate': snapshot['createdAt'], 'replaced': replace},
+      );
+      if (!synchronization) {
+        await _exec('DELETE FROM local_sync_state', []);
+      }
       if (generation != _sessionGeneration) {
         throw const AppError('A sessão terminou. A reposição foi cancelada.');
       }
     });
-    lock();
-    selectedEstablishmentId = null;
+    if (!synchronization) {
+      _syncBoundUser = null;
+      lock();
+      selectedEstablishmentId = null;
+    }
     await refresh();
-  });
+  }
 }

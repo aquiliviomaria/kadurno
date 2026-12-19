@@ -124,8 +124,14 @@ void main() {
       );
       await service.logout();
       await service.login(seller.id, 'vendedor123');
-      await service.saveEstablishment(name: 'Banca');
-      expect(service.establishments, hasLength(2));
+      await expectLater(
+        service.saveEstablishment(name: 'Banca'),
+        throwsA(isA<AppError>()),
+      );
+      final store = service.establishments.single;
+      await service.saveEstablishment(id: store.id, name: 'Banca');
+      expect(service.establishments, hasLength(1));
+      expect(service.establishments.single.name, 'Banca');
       expect(service.can(Capability.users), isFalse);
     },
   );
